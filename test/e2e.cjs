@@ -1,4 +1,4 @@
-const {spawn}=require("child_process"),fs=require("fs"),path=require("path");const T=__dirname;const exe=process.argv[2];const PORT=4600;const B=`http://127.0.0.1:${PORT}`;
+const {spawn}=require("child_process"),fs=require("fs"),path=require("path");const T=__dirname;const exe=path.resolve(process.argv[2]??path.join(__dirname,"../paket/kurum-ajan.exe"));const PORT=4600;const B=`http://127.0.0.1:${PORT}`;
 const veri=exe?path.join(path.dirname(exe),"veri"):path.join(T,"veri");fs.rmSync(veri,{recursive:true,force:true});
 const proje=path.join(T,"proje");fs.mkdirSync(proje,{recursive:true});fs.writeFileSync(path.join(proje,"Hesap.java"),'public class Hesap {\n  static int topla(int a, int b) {\n    return a - b;\n  }\n}\n');
 if(!fs.existsSync(path.join(proje,".git"))){const g=(...a)=>require("child_process").execFileSync("git",a,{cwd:proje,stdio:"ignore"});g("init","-q");g("config","core.autocrlf","false");g("add",".");g("-c","user.name=test","-c","user.email=test@example.invalid","commit","-qm","ilk")}

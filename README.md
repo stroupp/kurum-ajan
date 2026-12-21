@@ -60,7 +60,7 @@ cd ..
 .\derle.cmd
 ```
 
-Kısa bir klasör yolu kullanın; uzun yollarda Windows dosya adı sınırına takılabilir. Çıktı: `paket\kurum-ajan.exe`.
+Kısa bir klasör yolu kullanın; uzun yollarda Windows dosya adı sınırına takılabilir. Çıktı: `paket\kurum-ajan.exe`. Dağıtım zip'i: `powershell -ExecutionPolicy Bypass -File tools\zip.ps1`.
 
 **Java desteği:** En kolayı, sürüm zip'indeki `java-destegi` klasörünü `paket\` içine kopyalamaktır. Kendiniz hazırlamak için aşağıdaki
 iki dosyayı `tools\java\cikan\jdtls` ve `tools\java\cikan\jre` klasörlerine açın, `test\tohum.ts` ile standart Maven eklentilerini indirip
@@ -77,7 +77,7 @@ iki dosyayı `tools\java\cikan\jdtls` ve `tools\java\cikan\jre` klasörlerine a�
 (`test\ornek-java` içinde bir kez `mvn test-compile`).
 
 ```powershell
-node test\e2e.cjs paket\kurum-ajan.exe
+node test\e2e.cjs
 node test\e2e2.cjs
 node test\dayanikli.cjs
 node test\e2e-java.cjs
