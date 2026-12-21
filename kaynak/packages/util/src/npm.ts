@@ -10,6 +10,8 @@ import { makeGlobalNode } from "./effect/app-node.js"
 import { filesystem } from "./effect/app-node-platform.js"
 import { NpmConfig } from "./npm-config.js"
 
+const KURUM: boolean = true
+
 export class InstallFailedError extends Schema.TaggedError<InstallFailedError>()("NpmInstallFailedError", {
   add: Schema.Array(Schema.String).pipe(Schema.optional),
   dir: Schema.String,
@@ -267,8 +269,15 @@ const layer = Layer.effect(
     })
     const reify = (input: { dir: string; config?: string; add?: string[]; update?: boolean }) =>
       Effect.gen(function* () {
-        const { Arborist } = yield* Effect.promise(() => import("@npmcli/arborist"))
         const add = input.add ?? []
+        // Kurum sürümü: npm kayıt defterinden indirme kapalı. Eklentiler yerel klasörden yüklenir.
+        if (KURUM)
+          return yield* new InstallFailedError({
+            cause: new Error("Paket indirme kapalı; eklentiyi yerel klasörden ekleyin."),
+            add,
+            dir: input.dir,
+          })
+        const { Arborist } = yield* Effect.promise(() => import("@npmcli/arborist"))
         const options = {
           ...(yield* NpmConfig.load(input.config ?? input.dir)),
           ...(input.update ? { preferOnline: true, noGitRevCache: true } : {}),

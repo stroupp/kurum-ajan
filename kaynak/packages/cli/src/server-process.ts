@@ -4,6 +4,8 @@ import { NodeServices } from "@effect/platform-node"
 import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
+import { Egress } from "@opencode/util/kurum/egress"
+import { Kurum } from "./kurum/api"
 import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_VERSION } from "./version"
 import { AppProcess } from "@opencode/util/process"
 import { randomBytes, randomUUID } from "node:crypto"
@@ -19,6 +21,9 @@ import { ServiceRegistration } from "./services/service-registration"
 import { RemoteTunnel } from "./services/remote-tunnel"
 import { WebUi } from "./services/web-ui"
 import { databasePath } from "./database-path"
+
+// Kurum sürümü: internet üzerinden uzak erişim tüneli kapalı.
+const REMOTE: boolean = false
 
 export type Mode = "default" | "service" | "stdio"
 
@@ -97,7 +102,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             : randomBytes(32).toString("base64url")
       if (!password) return yield* Effect.fail(new Error("Missing server password"))
       const instanceID = randomUUID()
-      const transform = yield* WebUi.handler()
+      const transform = yield* WebUi.handler({ kurum: Kurum.handler({ password }) })
       const remote = { urls: [] as ReadonlyArray<string> }
       const launch = start(
         {
@@ -115,10 +120,11 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
           database: {
             path: databasePath(global.data),
           },
+          fetch: Egress.guardedFetch,
           models: {
-            url: process.env.OPENCODE_MODELS_URL,
-            file: process.env.OPENCODE_MODELS_PATH,
-            fetch: !truthy(process.env.OPENCODE_DISABLE_MODELS_FETCH),
+            // Kurum sürümü: dış model kataloğu yok; modeller yalnızca LLM ekranından gelir.
+            fetch: false,
+            snapshot: false,
           },
           config: {
             directory: process.env.OPENCODE_CONFIG_DIR,
@@ -126,18 +132,12 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
             ),
             // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
-            ),
+            claude: false,
             file: process.env.OPENCODE_CONFIG,
             content: process.env.OPENCODE_CONFIG_CONTENT,
           },
           instructions: {
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT)
-            ),
+            claude: false,
           },
           windows: {
             gitbash: process.env.OPENCODE_GIT_BASH_PATH,
@@ -209,7 +209,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
         }),
       )
       if (server === undefined) return
-      if (registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {
+      if (REMOTE && registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {
         const bound = NetAddress.formatIp(server.address.address)
         // A wildcard bind also listens on loopback, which is all the tunnel needs to reach.
         const target =
@@ -230,8 +230,9 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             )
       }
       const url = HttpServer.formatAddress(server.address)
+      if (foreground) Kurum.openWindow(url)
       console.log(options.mode === "stdio" ? JSON.stringify({ url }) : `server listening on ${url}`)
-      if (foreground && !environmentPassword) console.log(`server password ${password}`)
+      if (foreground && !environmentPassword && process.env.KURUM_PENCERE !== "1") console.log(`server password ${password}`)
       return yield* options.mode === "service"
         ? server.shutdown
         : options.mode === "stdio"

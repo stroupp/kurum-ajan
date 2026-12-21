@@ -184,8 +184,10 @@ export default { path: file, sha256: ${JSON.stringify(ripgrep.sha256)} }`
   }
   // The machine link's Iroh binding: this target's native package is embedded, and a target with none (Intel Macs)
   // gets `undefined`, which the server takes as Iroh being unavailable.
+  // Kurum sürümü: makineler arası bağlantı kütüphanesi pakete girmez.
+  const kurum: boolean = true
   const irohPackage =
-    item.os === "darwin" && item.arch === "x64"
+    kurum || (item.os === "darwin" && item.arch === "x64")
       ? undefined
       : `@number0/iroh-${item.os}-${item.arch}${item.os === "linux" ? `-${item.abi === "musl" ? "musl" : "gnu"}` : item.os === "win32" ? "-msvc" : ""}`
   const irohBindingPlugin: BunPlugin = {
@@ -232,7 +234,7 @@ export default { path: file, sha256: ${JSON.stringify(ripgrep.sha256)} }`
       outfile: path.join(outdir, name, "bin", binary),
       execArgv: [
         "--smol",
-        `--user-agent=opencode/${Script.channel}/${Script.version}/cli`,
+        `--user-agent=kurum-ajan/${Script.version}`,
         "--use-system-ca",
         "--no-warnings",
         "--",

@@ -1,0 +1,10 @@
+// IDE arayüzü denemesi: sahte LLM + test sayfası + paketlenmiş exe, sabit test parolasıyla.
+const {spawn,execFileSync}=require("child_process"),path=require("path"),fs=require("fs");const T=__dirname,P=path.join(T,"proje-ui");
+fs.rmSync(path.join(T,"veri-ui"),{recursive:true,force:true});fs.rmSync(P,{recursive:true,force:true});fs.mkdirSync(path.join(P,"src/main/java/ornek"),{recursive:true});fs.mkdirSync(path.join(P,"src/test/resources"),{recursive:true});fs.mkdirSync(path.join(T,"temiz"),{recursive:true});fs.copyFileSync(path.join(T,"../paket/kurum-ajan.exe"),path.join(T,"temiz/kurum-ajan.exe"));
+const y=(f,m)=>fs.writeFileSync(path.join(P,f),m);
+y("Hesap.java","public class Hesap {\n  static int topla(int a, int b) {\n    return a - b;\n  }\n}\n");y("src/main/java/ornek/Uygulama.java",'package ornek;\n\nimport java.util.List;\n\n/** Örnek uygulama. */\npublic class Uygulama {\n    private final Servis servis = new Servis();\n\n    public static void main(String[] args) {\n        var uygulama = new Uygulama();\n        System.out.println(uygulama.servis.selamla("Ayşe"));\n    }\n}\n');
+y("src/main/java/ornek/Servis.java",'package ornek;\n\npublic class Servis {\n    public String selamla(String ad) {\n        return "Merhaba " + ad;\n    }\n}\n');y("src/test/resources/giris.feature","# language: tr\n@duman\nÖzellik: Giriş\n  Senaryo: Başarılı giriş\n    Diyelim ki \"ayse\" kullanıcısı var\n    O zaman ana sayfa açılır\n");y("README.md","# Örnek\n");
+const g=(...a)=>execFileSync("git",a,{cwd:P,stdio:"ignore"});g("init","-q");g("config","user.name","t");g("config","user.email","t@t");g("config","core.autocrlf","false");g("add",".");g("commit","-qm","ilk");
+const a=spawn("node",[path.join(T,"sahte-llm.cjs")],{stdio:"inherit"}),c=spawn("node",[path.join(T,"sayfa.cjs")]);
+const b=spawn(path.join(T,"temiz/kurum-ajan.exe"),["serve","--port","4610"],{stdio:"inherit",env:{...process.env,OPENCODE_PASSWORD:"p",KURUM_TARAYICI_GIZLI:"1",KURUM_VERI:path.join(T,"veri-ui")}});
+const k=()=>{a.kill();b.kill();c.kill();process.exit()};process.on("SIGTERM",k);process.on("SIGINT",k);b.on("exit",k);

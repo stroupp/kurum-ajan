@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Kurum Ajan Köprüsü",
+  "version": "1.0.0",
+  "description": "Kurum Ajan'ın, paylaştığınız Edge sekmelerinde çalışmasını sağlar. Yalnızca bu bilgisayardaki uygulamaya bağlanır.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiwAxv6bgKBhZ9RteBefAXMaO5tWOz2JKE7VYKZhISfhrRH32/eBrorZooY2CwJ6xVOZ3V1x5mQxZ46cwRZjwpoTLV+qKIB2qbMb21ovwXJqSVLP1KjEyv3O5RJfWcNnSKzMhuD0kGH3PMTVsl+aeu0d9k1Jz3lsW6WP92pWnDsiOEyGHgADwgGxcZy90IreGf9MWWWzvu5ujkDcy031Vn8PxI3qfPHjreLeQemqvAUhJut1HK04nN2dQgjOkLn/vBMy+9H5PWsqY3TxeZg8HSr5bvNiT0nOKUYizybsUqHc8fohBF/rYNuJItTJbogtj7dAszfETPeIMhmnKiA9cXQIDAQAB",
+  "minimum_chrome_version": "125",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "storage",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "arka.js"
+  },
+  "action": {
+    "default_popup": "pencere.html",
+    "default_title": "Kurum Ajan"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src ws://127.0.0.1:*"
+  }
+}

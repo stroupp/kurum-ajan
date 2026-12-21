@@ -1,0 +1,4 @@
+// İç ağdaki Nexus'un yerine geçen basit depo; istekleri sayar.
+const http=require("http"),fs=require("fs"),path=require("path"),os=require("os");const ip=Object.values(os.networkInterfaces()).flat().find(i=>i.family==="IPv4"&&!i.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address)).address;
+const T=__dirname;fs.writeFileSync(path.join(T,"ayar-kilit.xml"),"<settings><localRepository>"+T.replace(/\\/g,"/")+"/depo-ic</localRepository><mirrors><mirror><id>ic</id><mirrorOf>*</mirrorOf><url>http://"+ip+":9106/</url></mirror></mirrors></settings>");
+let n=[];http.createServer((q,r)=>{const f=path.join(os.homedir(),".m2/repository",decodeURIComponent(q.url));if(q.url==="/sayi")return r.end(JSON.stringify(n));n.push(q.url.split("/").pop());if(fs.existsSync(f)&&fs.statSync(f).isFile())return fs.createReadStream(f).pipe(r);r.statusCode=404;r.end()}).listen(9106,"0.0.0.0",()=>console.log("depo",ip));

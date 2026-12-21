@@ -1,19 +1,32 @@
-import os from "os"
-import path from "path"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 
-const home = os.homedir()
-const data = process.env.XDG_DATA_HOME || (home ? path.join(home, ".local", "share") : undefined)
-const cache = process.env.XDG_CACHE_HOME || (home ? path.join(home, ".cache") : undefined)
-const config = process.env.XDG_CONFIG_HOME || (home ? path.join(home, ".config") : undefined)
-const state = process.env.XDG_STATE_HOME || (home ? path.join(home, ".local", "state") : undefined)
+/**
+ * Kurulumsuz kullanım: derlenmiş .exe bütün verisini yanındaki `veri` klasöründe tutar. Klasör yazılamıyorsa
+ * (salt okunur paylaşım gibi) kullanıcı profiline düşer. KURUM_VERI ikisini de ezer.
+ */
+function portable(app: string) {
+  if (process.env.KURUM_VERI) return path.resolve(process.env.KURUM_VERI)
+  const compiled = !/^(bun|node)(\.exe)?$/i.test(path.basename(process.execPath))
+  if (compiled) {
+    const beside = path.join(path.dirname(process.execPath), "veri")
+    try {
+      fs.mkdirSync(beside, { recursive: true })
+      fs.accessSync(beside, fs.constants.W_OK)
+      return beside
+    } catch {}
+  }
+  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), ".local", "share"), app)
+}
 
-/** The XDG base directories that root opencode's global paths. */
 export function roots(app: string) {
+  const root = portable(app)
   return {
-    data: path.join(data!, app),
-    cache: path.join(cache!, app),
-    config: path.join(config!, app),
-    state: path.join(state!, app),
-    tmp: path.join(os.tmpdir(), app),
+    data: path.join(root, "data"),
+    cache: path.join(root, "cache"),
+    config: path.join(root, "ayar"),
+    state: path.join(root, "state"),
+    tmp: path.join(root, "tmp"),
   }
 }

@@ -1,0 +1,523 @@
+export * as Kurum from "./api"
+
+import { EdgeBridge } from "@opencode/core/kurum/edge-bridge"
+import { Java } from "@opencode/core/kurum/java"
+import { Audit } from "@opencode/util/kurum/audit"
+import { Browsers } from "@opencode/util/kurum/browsers"
+import { Egress } from "@opencode/util/kurum/egress"
+import { Memory } from "@opencode/util/kurum/memory"
+import { Settings } from "@opencode/util/kurum/settings"
+import { Keys } from "@opencode/util/kurum/keys"
+import { Effect, Option } from "effect"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { ServerAuth } from "@opencode/server/auth"
+import { Redacted } from "effect"
+import { modeOf, permissions, template, type Mode } from "./defaults"
+import { extensionFolder } from "./extension"
+import { ProjectFiles } from "./files"
+import { probe } from "./probe"
+import { Setup } from "./setup"
+import { Baslat } from "./start"
+
+type Json = Record<string, unknown>
+
+export interface Llm {
+  readonly id: string
+  readonly name: string
+  readonly baseURL: string
+  readonly model: string
+  readonly modelName?: string
+  readonly context: number
+  readonly output: number
+  readonly tools: boolean
+  readonly images: boolean
+  readonly reasoning: boolean
+  readonly temperature?: number | null
+  readonly headers?: Record<string, string>
+  /** undefined: değişmesin, "": silinsin. */
+  readonly key?: string
+}
+
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message)
+  }
+}
+
+function readConfig(): Json {
+  const file = Egress.configFile()
+  if (!fs.existsSync(file)) return {}
+  const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")
+  try {
+    return JSON.parse(text) as Json
+  } catch {
+    // Elle bozulmuş bir dosyanın üstüne yazmak ayarları siler.
+    throw new Refused(`${file} geçerli JSON değil. Dosyayı düzeltin; üstüne yazılmadı.`, 409)
+  }
+}
+
+const writeConfig = (value: Json) => Settings.writeAtomic(Egress.configFile(), JSON.stringify(value, null, 2) + "\n")
+
+/** Arayüzden düzenlenebilen metinler. Yol istemciden alınmaz; yalnızca bu adlar geçerlidir. */
+function textFile(name: string, folder: string) {
+  const project = () => {
+    if (!folder || !path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Refused("Önce bir proje klasörü seçin.")
+    return folder
+  }
+  switch (name) {
+    case "genel-kurallar":
+      return path.join(Settings.directory(), "AGENTS.md")
+    case "proje-kurallari":
+      return path.join(project(), "AGENTS.md")
+    case "genel-hafiza":
+      return Memory.file()
+    case "proje-hafiza":
+      return Memory.file(project())
+  }
+  throw new Refused("Bilinmeyen dosya.", 404)
+}
+
+const readText = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "")
+
+function mcpList(config: Json) {
+  return Object.entries(record(record(config.mcp).servers)).map(([name, value]) => {
+    const server = record(value)
+    return {
+      name,
+      type: String(server.type ?? "local"),
+      command: Array.isArray(server.command) ? server.command.map(String) : [],
+      url: String(server.url ?? ""),
+      disabled: server.disabled === true,
+    }
+  })
+}
+
+/** Düzenleyicinin dil sunucusundan isteyebileceği işlemler; hepsi okur ya da değişikliği yanıt olarak döndürür. */
+const JAVA_METHODS = new Set([
+  "textDocument/completion", "completionItem/resolve", "textDocument/hover", "textDocument/signatureHelp", "textDocument/definition", "textDocument/typeDefinition",
+  "textDocument/implementation", "textDocument/references", "textDocument/documentSymbol", "textDocument/formatting", "textDocument/rangeFormatting",
+  "textDocument/codeAction", "codeAction/resolve", "textDocument/prepareRename", "textDocument/rename", "java/classFileContents",
+])
+
+async function java(body: Json) {
+  const folder = String(body.klasor ?? "")
+  if (!folder || !path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Refused("Önce bir proje klasörü seçin.")
+  if (!Java.enabled()) throw new Refused("Java kod zekâsı kapalı ya da java-destegi klasörü yok.")
+  const server = Java.get(folder)
+  switch (body.islem) {
+    case "baslat":
+      // Yeni pencere: öncekinden kalan açık belgeler bırakılır, sunucu çalışıyorsa hemen kullanılır.
+      server.reset()
+      void server.start().catch((error) => Baslat.logError(`Java: ${error instanceof Error ? error.message : String(error)}`))
+      return { kok: Java.toUri(server.root) }
+    case "istek":
+      if (!JAVA_METHODS.has(String(body.method))) throw new Refused("Desteklenmeyen istek.")
+      return { sonuc: await server.request(String(body.method), body.params, 45_000) }
+    case "belge":
+      server.sync(String(body.uri), String(body.metin ?? ""))
+      return {}
+    case "kapat":
+      server.close(String(body.uri))
+      return {}
+    case "kaydedildi":
+      server.saved(String(body.uri))
+      return {}
+    case "yukle":
+      server.reload()
+      return {}
+  }
+  throw new Refused("Bilinmeyen işlem.")
+}
+
+async function saveMcp(body: Json) {
+  const name = String(body.name ?? "").trim()
+  if (!/^[a-z0-9][a-z0-9_-]{0,30}$/.test(name)) throw new Refused("Ad yalnızca küçük harf, rakam, tire ve alt çizgi içerebilir.")
+  const config = readConfig()
+  const mcp = record(config.mcp)
+  const servers = record(mcp.servers)
+  // GLM araçları doğrudan görsün diye codemode her zaman kapalıdır.
+  const shared = { codemode: false, ...(body.disabled === true ? { disabled: true } : {}) }
+  if (body.type === "remote") {
+    const url = cleanBaseURL(body.url)
+    await Egress.verify(url, false)
+    servers[name] = { ...record(servers[name]), type: "remote", url, ...shared }
+  } else {
+    const command = Array.isArray(body.command) ? body.command.map(String).filter(Boolean) : []
+    if (command.length === 0) throw new Refused("Çalıştırılacak komutu yazın.")
+    servers[name] = { ...record(servers[name]), type: "local", command, ...shared }
+  }
+  if (body.disabled !== true) delete record(servers[name]).disabled
+  writeConfig({ ...config, mcp: { ...mcp, servers } })
+}
+
+const record = (value: unknown): Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : {}
+
+function list(config: Json) {
+  return Object.entries(record(config.providers)).flatMap(([id, value]) => {
+    const provider = record(value)
+    return Object.entries(record(provider.models)).map(([modelID, raw]) => {
+      const model = record(raw)
+      const limit = record(model.limit)
+      const capabilities = record(model.capabilities)
+      return {
+        id,
+        name: String(provider.name ?? id),
+        baseURL: String(record(provider.settings).baseURL ?? ""),
+        model: modelID,
+        modelName: String(model.name ?? modelID),
+        context: Number(limit.context ?? template.context),
+        output: Number(limit.output ?? template.output),
+        tools: capabilities.tools !== false,
+        images: Array.isArray(capabilities.input) && capabilities.input.includes("image"),
+        reasoning: record(capabilities.reasoning).supported === true,
+        temperature: (record(model.body).temperature as number | undefined) ?? null,
+        headers: record(provider.headers),
+        hasKey: Keys.has(id),
+        default: config.model === `${id}/${modelID}`,
+      }
+    })
+  })
+}
+
+const integer = (value: unknown, label: string, min: number) => {
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < min) throw new Refused(`${label} en az ${min} olan bir tam sayı olmalı.`)
+  return number
+}
+
+export function cleanBaseURL(value: unknown) {
+  const url = typeof value === "string" ? URL.parse(value.trim()) : null
+  if (!url || !["http:", "https:"].includes(url.protocol)) throw new Refused("Adres http:// veya https:// ile başlamalı.")
+  if (url.username || url.password) throw new Refused("Adrese kullanıcı adı veya parola yazmayın; anahtar alanını kullanın.")
+  url.hash = ""
+  url.search = ""
+  // Kullanıcı tam uç noktayı yapıştırabilir.
+  url.pathname = url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "")
+  return url.toString().replace(/\/$/, "")
+}
+
+async function save(input: Llm) {
+  if (Egress.managed().locked) throw new Refused("LLM ayarları yönetici tarafından kilitlendi.", 403)
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(input.id ?? "")) throw new Refused("Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.")
+  const baseURL = cleanBaseURL(input.baseURL)
+  await Egress.verify(baseURL, false)
+  const model = String(input.model ?? "").trim()
+  if (!model) throw new Refused("Model adı boş olamaz.")
+  const context = integer(input.context, "Bağlam uzunluğu", 8192)
+  const output = integer(input.output, "En fazla çıktı", 256)
+  if (output >= context) throw new Refused("En fazla çıktı, bağlam uzunluğundan küçük olmalı.")
+  const temperature = input.temperature
+  if (temperature !== undefined && temperature !== null && !(temperature >= 0 && temperature <= 2))
+    throw new Refused("Sıcaklık 0 ile 2 arasında olmalı.")
+  const config = readConfig()
+  const providers = record(config.providers)
+  const previous = record(providers[input.id])
+  const oldURL = record(previous.settings).baseURL
+  // Anahtar kayıtlı adrese aittir; adres değişince eski anahtar yeni sunucuya gönderilmez.
+  if (oldURL !== undefined && URL.parse(String(oldURL))?.origin !== new URL(baseURL).origin && input.key === undefined)
+    await Keys.set(input.id, undefined)
+  if (input.key !== undefined) await Keys.set(input.id, input.key.trim() || undefined)
+  providers[input.id] = {
+    name: String(input.name || input.id),
+    package: "@opencode/ai/providers/openai-compatible",
+    settings: { baseURL },
+    compatibility: { maxTokensField: "max_tokens", supportsPromptCacheKey: false },
+    ...(input.headers && Object.keys(input.headers).length > 0 ? { headers: input.headers } : {}),
+    models: {
+      ...(oldURL === baseURL ? record(previous.models) : {}),
+      [model]: {
+        name: String(input.modelName || model),
+        limit: { context, output },
+        capabilities: {
+          tools: input.tools !== false,
+          input: input.images ? ["text", "image"] : ["text"],
+          output: ["text"],
+          reasoning: input.reasoning ? { supported: true, toggle: true } : { supported: false },
+        },
+        ...(temperature === undefined || temperature === null ? {} : { body: { temperature } }),
+      },
+    },
+  }
+  config.providers = providers
+  if (config.model === undefined || list(config).every((item) => !item.default)) config.model = `${input.id}/${model}`
+  writeConfig(config)
+}
+
+async function remove(id: string, model: string) {
+  if (Egress.managed().locked) throw new Refused("LLM ayarları yönetici tarafından kilitlendi.", 403)
+  const config = readConfig()
+  const providers = record(config.providers)
+  const provider = record(providers[id])
+  const models = record(provider.models)
+  delete models[model]
+  if (Object.keys(models).length === 0) {
+    delete providers[id]
+    await Keys.set(id, undefined)
+  }
+  config.providers = providers
+  if (config.model === `${id}/${model}`) {
+    const next = list(config)[0]
+    if (next) config.model = `${next.id}/${next.model}`
+    else delete config.model
+  }
+  writeConfig(config)
+}
+
+function folders(input: string | null) {
+  if (!input) {
+    const drives =
+      process.platform === "win32"
+        ? "CDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => `${letter}:\\`).filter((drive) => fs.existsSync(drive))
+        : ["/"]
+    return { path: "", parent: null, folders: [os.homedir(), ...drives].map((item) => ({ name: item, path: item })) }
+  }
+  const current = path.resolve(input)
+  const entries = fs.readdirSync(current, { withFileTypes: true })
+  return {
+    path: current,
+    parent: path.dirname(current) === current ? "" : path.dirname(current),
+    folders: entries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("$"))
+      .map((entry) => ({ name: entry.name, path: path.join(current, entry.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "tr")),
+  }
+}
+
+// Pencereyi açan tek kullanımlık kod; parola komut satırına ya da adres çubuğuna yazılmaz.
+const codes = new Map<string, number>()
+function issueCode() {
+  const code = randomBytes(24).toString("base64url")
+  codes.set(code, Date.now() + 2 * 60_000)
+  return code
+}
+
+const authorized = (request: HttpServerRequest.HttpServerRequest, password: string) => {
+  const match = /^Basic\s+(.+)$/i.exec(request.headers.authorization ?? "")
+  if (!match) return false
+  const [username = "", ...rest] = Buffer.from(match[1]!, "base64").toString("utf8").split(":")
+  return ServerAuth.authorized(
+    { username, password: Redacted.make(rest.join(":")) },
+    { username: "opencode", password: Option.some(password) },
+  )
+}
+
+export function handler(options: { readonly password: string }) {
+  // Servis ve `run` kipinde de ayarlar hazır olmalı; açılış penceresi bunu zaten yaptı.
+  Setup.defaults()
+  if (Settings.get().edge === "uzanti" && Settings.get().tarayici) void EdgeBridge.start().catch((error) => Baslat.logError(String(error)))
+  return (request: HttpServerRequest.HttpServerRequest, url: URL) =>
+    Effect.gen(function* () {
+      const body = ["POST", "PUT", "DELETE"].includes(request.method)
+        ? record(yield* request.json.pipe(Effect.orElseSucceed(() => ({}))))
+        : {}
+      return yield* Effect.promise(async () => {
+        const reply = (value: unknown, status = 200) =>
+          HttpServerResponse.jsonUnsafe(value, { status, headers: { "cache-control": "no-store" } })
+        try {
+          const route = `${request.method} ${url.pathname.slice("/api/kurum/".length)}`
+          if (route === "POST giris") {
+            const expires = codes.get(String(body.kod))
+            codes.delete(String(body.kod))
+            if (expires === undefined || expires < Date.now()) return reply({ error: "Bağlantının süresi doldu." }, 401)
+            return reply({ token: Buffer.from(`opencode:${options.password}`).toString("base64") })
+          }
+          if (route === "POST pencere") {
+            if (!Baslat.current() || body.anahtar !== Baslat.current()!.anahtar) return reply({ error: "Geçersiz." }, 401)
+            reopen()
+            return reply({ ok: true })
+          }
+          if (!authorized(request, options.password)) return reply({ error: "Oturum gerekli." }, 401)
+          const q = (name: string) => url.searchParams.get(name) ?? ""
+          switch (route) {
+            case "GET durum": {
+              // Bozuk yapılandırma arayüzü kapatmamalı; nedeni Sistem durumu sayfasında yazar.
+              const config = (() => {
+                try {
+                  return readConfig()
+                } catch {
+                  return {}
+                }
+              })()
+              const managed = Egress.managed()
+              return reply({
+                llm: list(config),
+                template,
+                mode: modeOf(config.permissions),
+                locked: managed.locked,
+                managedHosts: managed.hosts,
+                blocked: Egress.recentlyBlocked(),
+                configFile: Egress.configFile(),
+                home: os.homedir(),
+                ad: managed.ad ?? "Kurum Ajan",
+                ayar: Settings.get(),
+                java: Java.supportFolder() !== undefined,
+                kapali: managed.kapali,
+                zorunlu: managed.zorunlu,
+                adimlar: Setup.last(),
+              })
+            }
+            case "PUT llm":
+              await save(body as unknown as Llm)
+              return reply({ ok: true })
+            case "DELETE llm":
+              await remove(String(body.id), String(body.model))
+              return reply({ ok: true })
+            case "PUT varsayilan": {
+              const config = readConfig()
+              if (!list(config).some((item) => item.id === body.id && item.model === body.model))
+                throw new Refused("Model bulunamadı.", 404)
+              config.model = `${String(body.id)}/${String(body.model)}`
+              writeConfig(config)
+              return reply({ ok: true })
+            }
+            case "PUT izin": {
+              if (!["sor", "duzenle", "otomatik"].includes(String(body.mode))) throw new Refused("Geçersiz izin düzeyi.")
+              const config = readConfig()
+              config.permissions = permissions(body.mode as Mode)
+              writeConfig(config)
+              return reply({ ok: true })
+            }
+            case "POST test": {
+              const baseURL = cleanBaseURL(body.baseURL)
+              // Kayıtlı anahtar yalnızca kayıtlı olduğu adrese gönderilir.
+              const saved = list(readConfig()).find((item) => item.id === body.id)
+              const key =
+                typeof body.key === "string" && body.key.trim()
+                  ? body.key.trim()
+                  : saved && URL.parse(saved.baseURL)?.origin === new URL(baseURL).origin
+                    ? await Keys.get(saved.id)
+                    : undefined
+              return reply(
+                await probe({ baseURL, model: String(body.model ?? ""), key, headers: record(body.headers) as Record<string, string> }),
+              )
+            }
+            case "POST denetle":
+              return reply(await Setup.check())
+            case "PUT ayar": {
+              const managed = Egress.managed()
+              const patch: Record<string, unknown> = {}
+              for (const [name, value] of Object.entries(body)) {
+                if (Settings.isSwitch(name) && typeof value === "boolean") {
+                  if (managed.kapali.includes(name) || managed.zorunlu.includes(name)) throw new Refused("Bu ayarı yöneticiniz belirliyor.", 403)
+                  patch[name] = value
+                } else if (name === "edge" && (value === "ayri" || value === "uzanti")) {
+                  if (value === "uzanti" && managed.kapali.includes("uzanti")) throw new Refused("Edge uzantısını yöneticiniz kapattı.", 403)
+                  patch.edge = value
+                } else if (name === "son") patch.son = { ...Settings.get().son, ...record(value) }
+                else if (name === "kancalar") patch.kancalar = value
+                else throw new Refused(`Bilinmeyen ayar: ${name}`)
+              }
+              Settings.update(patch)
+              if (patch.edge === "uzanti") await EdgeBridge.start()
+              // Yeni ayar bir sonraki Java dosyasında geçerli olsun.
+              if ("java" in patch || "javaCevrimdisi" in patch) void Java.stopAll()
+              if (patch.edge === "ayri") EdgeBridge.stop()
+              if (!("son" in patch)) void Setup.check()
+              return reply({ ok: true })
+            }
+            case "GET uzanti":
+              return reply({ kod: await EdgeBridge.code(), bagli: EdgeBridge.connected(), klasor: extensionFolder(), kimlik: EdgeBridge.EXTENSION_ID })
+            case "GET metin": {
+              const file = textFile(String(url.searchParams.get("ad")), String(url.searchParams.get("klasor") ?? ""))
+              return reply({ yol: file, metin: readText(file) })
+            }
+            case "PUT metin": {
+              const file = textFile(String(body.ad), String(body.klasor ?? ""))
+              // Açıkken başka yerden değişen dosyanın üstüne yazılmaz.
+              if (readText(file) !== String(body.eski ?? "")) throw new Refused("Dosya bu arada değişti. Yeniden açıp tekrar deneyin.", 409)
+              Settings.writeAtomic(file, String(body.metin ?? ""))
+              return reply({ ok: true })
+            }
+            case "GET mcp":
+              return reply(mcpList(readConfig()))
+            case "PUT mcp":
+              await saveMcp(body)
+              return reply({ ok: true })
+            case "DELETE mcp": {
+              const config = readConfig()
+              const servers = record(record(config.mcp).servers)
+              delete servers[String(body.name)]
+              writeConfig({ ...config, mcp: { ...record(config.mcp), servers } })
+              return reply({ ok: true })
+            }
+            case "GET kayitlar":
+              return reply(Audit.recent(200))
+            case "GET ekran": {
+              const name = String(url.searchParams.get("ad"))
+              const file = path.join(Settings.root(), "ekran", name)
+              if (!/^[\w-]+\.png$/.test(name) || !fs.existsSync(file)) throw new Refused("Görüntü yok.", 404)
+              return HttpServerResponse.uint8Array(fs.readFileSync(file), { contentType: "image/png", headers: { "cache-control": "private, max-age=3600" } })
+            }
+            case "POST java":
+              return reply(await java(body))
+            case "GET java/olaylar":
+              return reply(await Java.get(q("klasor")).poll(Number(q("son")), 25_000))
+            case "GET oku":
+              return reply(ProjectFiles.read(q("klasor"), q("yol")))
+            case "PUT kaydet":
+              return reply(
+                ProjectFiles.save(
+                  String(body.klasor), String(body.yol), String(body.metin ?? ""),
+                  body.kodlama === "windows-1254" || body.kodlama === "utf-8-bom" ? body.kodlama : "utf-8",
+                  typeof body.ozet === "string" ? body.ozet : null,
+                ),
+              )
+            case "POST dosya":
+              return reply(ProjectFiles.change(String(body.klasor), String(body.islem), String(body.yol), String(body.hedef ?? "")))
+            case "GET ara":
+              return reply(await ProjectFiles.search(q("klasor"), q("q"), { regex: q("regex") === "1", buyuk: q("buyuk") === "1", kelime: q("kelime") === "1", glob: q("glob") }))
+            case "GET git":
+              return reply(await ProjectFiles.gitState(q("klasor")))
+            case "GET commitli":
+              return reply(await ProjectFiles.committed(q("klasor"), q("yol")))
+            case "POST commit":
+              return reply(await ProjectFiles.commit(String(body.klasor), Array.isArray(body.dosyalar) ? body.dosyalar.map(String) : [], String(body.mesaj ?? "")))
+            case "POST geridondur":
+              return reply(await ProjectFiles.restore(String(body.klasor), String(body.yol)))
+            case "GET klasor":
+              return reply(folders(url.searchParams.get("yol")))
+          }
+          return reply({ error: "Bulunamadı." }, 404)
+        } catch (error) {
+          if (error instanceof Refused || error instanceof ProjectFiles.FileError) return reply({ error: error.message }, error.status)
+          return reply({ error: error instanceof Error ? error.message : String(error) }, 400)
+        }
+      })
+    })
+}
+
+let reopen: () => void = () => {}
+
+/** Arayüzü Edge'de uygulama penceresi olarak açar; Edge bulunamazsa varsayılan tarayıcıyı kullanır. */
+export function openWindow(url: string) {
+  if (process.env.KURUM_PENCERE !== "1") return
+  reopen = () => {
+    const target = `${url}/#kod=${issueCode()}`
+    if (process.platform !== "win32") return console.log(target)
+    const edge = Browsers.find()
+    const child = edge
+      ? spawn(edge, [`--app=${target}`], { detached: true, stdio: "ignore" })
+      : spawn("rundll32", ["url.dll,FileProtocolHandler", target], { detached: true, stdio: "ignore" })
+    child.on("error", () => console.log(`  Edge açılamadı. Bu adresi elle açın: ${target}`))
+    child.unref()
+  }
+  reopen()
+  console.log("\n  Kurum Ajan çalışıyor. Bu pencereyi kapatırsanız durur.")
+  console.log("  Arayüzü yeniden açmak için Enter'a basın.\n")
+  process.stdin.on("data", () => reopen())
+  void Setup.check().then((steps) => {
+    const problems = steps.filter((step) => step.durum === "hata" || step.durum === "uyari")
+    if (problems.length === 0) return
+    Setup.print(problems)
+    for (const step of problems) if (step.durum === "hata") Baslat.logError(`${step.ad}: ${step.ayrinti}`)
+  })
+}

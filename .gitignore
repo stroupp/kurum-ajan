@@ -1,0 +1,25 @@
+node_modules/
+*.log
+*.zip
+*.pem
+.env
+
+# Derleme çıktısı ve Java desteği: sürüm sayfasındaki zip'te
+/paket/*.exe
+/paket/java-destegi/
+/paket/veri/
+/tools/java/indir/
+/tools/java/cikan/
+
+# Test çıktıları
+/test/veri*
+/test/proje*
+/test/temiz*
+/test/tohum-*
+/test/depo-*/
+/test/istekler.jsonl
+/test/pid.txt
+/test/sistem.txt
+/test/sahte-pf/
+/test/Taşınabilir*/
+/test/**/target/

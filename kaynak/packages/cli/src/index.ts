@@ -1,5 +1,8 @@
 #!/usr/bin/env bun
 
+import { Egress } from "@opencode/util/kurum/egress"
+import { Baslat } from "./kurum/start"
+import { Setup } from "./kurum/setup"
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"
@@ -35,7 +38,23 @@ process.env.no_proxy = noProxy
 // The pane's OSC 7577 program resume token must not reach any child: the service, shells or session environments.
 delete process.env.OSC7577_TOKEN
 
+Egress.install()
+// Modele araçlar doğrudan (düz tool calling) sunulur; kod yazdıran birleşik araç ve deneysel ağ özellikleri kapalıdır.
+process.env.OPENCODE_FLAGS =
+  "todo,-full_codemode,-machines,-console_watches,-artifacts,-opencode_api,-home_memory,-codemode_agents,-codemode_repl"
 ensurePluginRuntime()
+
+// Çift tıklayınca web arayüzü açılır; terminal arayüzü için `kurum-ajan tui`.
+if (process.argv.length === 2) {
+  process.env.KURUM_PENCERE = "1"
+  const port = await Baslat.prepare().catch(Baslat.fail)
+  process.argv.push("serve", "--port", String(port))
+} else if (process.argv[2] === "tui") process.argv.splice(2, 1)
+else if (process.argv[2] === "denetle") {
+  const steps = await Setup.check()
+  Setup.print(steps)
+  process.exit(steps.some((step) => step.durum === "hata") ? 1 : 0)
+}
 
 if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
   const { askpass } = await import("./ssh-askpass")
@@ -183,6 +202,9 @@ Effect.gen(function* () {
       if (Cause.hasInterruptsOnly(cause)) return
       if (!getErrorReported(Cause.squash(cause))) return
       process.stderr.write(Cause.pretty(cause) + "\n")
+      Baslat.logError(Cause.pretty(cause))
+      if (process.env.KURUM_PENCERE === "1")
+        console.error(`\n  Kurum Ajan durdu.\n  Çözüm: ${Baslat.explain(Cause.pretty(cause))}\n  Kayıt: ${Baslat.errorFile()}`)
     }),
   ),
   NodeRuntime.runMain({
@@ -194,7 +216,10 @@ Effect.gen(function* () {
         // process.exit drops output still queued for a pipe; ending the streams waits for it.
         void Promise.all(
           [process.stdout, process.stderr].map((stream) => new Promise<void>((resolve) => stream.end(() => resolve()))),
-        ).then(() => process.exit(status))
+        
+        )
+          .then(() => (status === 0 || status === 130 ? undefined : Baslat.pause()))
+          .then(() => process.exit(status))
       }),
   }),
 )

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kurum Ajan</title>
+<link rel="icon" href="/assets/simge.svg">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<nav id="cubuk" aria-label="Görünümler">
+  <button data-panel="sohbetler" title="Sohbetler" aria-label="Sohbetler"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+  <button data-panel="dosyalar" title="Dosyalar (Ctrl+Shift+E)" aria-label="Dosyalar"><svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v10H8zM8 7H4v14h12v-4"/></svg></button>
+  <button data-panel="ara" title="Projede ara (Ctrl+Shift+F)" aria-label="Projede ara"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+  <button data-panel="git" title="Git değişiklikleri (Ctrl+Shift+G)" aria-label="Git değişiklikleri"><svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 7v10M17 11c0 4-10 2-10 6"/></svg><span id="gitSayi"></span></button>
+  <span class="bosluk"></span>
+  <button id="terminalDugme" title="Terminal (Ctrl+&quot;)" aria-label="Terminal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9l3 3-3 3M12 15h5"/></svg></button>
+  <button id="ayarlar" title="Ayarlar" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</nav>
+<aside id="yan">
+  <div class="marka"><img src="/assets/simge.svg" alt="" width="20" height="20"><strong>Kurum Ajan</strong></div>
+  <button id="proje" class="proje" title="Proje klasörünü değiştir"><small>Proje klasörü</small><span></span></button>
+  <div class="panel" data-panel="sohbetler">
+    <button id="yeni" class="ana">Yeni sohbet</button>
+    <input id="ara" type="search" placeholder="Sohbetlerde ara" aria-label="Sohbetlerde ara">
+    <nav id="oturumlar" aria-label="Sohbetler"></nav>
+  </div>
+  <div class="panel" data-panel="dosyalar" hidden>
+    <div class="aracler"><button id="yeniDosya">+ Dosya</button><button id="yeniKlasor">+ Klasör</button><button id="agacYenile" title="Yenile" aria-label="Yenile">⟳</button></div>
+    <div id="agac" role="tree" aria-label="Proje dosyaları"></div>
+    <label class="secim"><input type="checkbox" id="izle"><span>Ajanın değiştirdiği dosyayı aç</span></label>
+  </div>
+  <div class="panel" data-panel="ara" hidden>
+    <input id="aramaGirdi" type="search" placeholder="Projede ara" aria-label="Projede ara">
+    <div class="aramaSecenek"><label title="Büyük/küçük harf duyarlı"><input type="checkbox" id="aBuyuk">Aa</label><label title="Tam kelime"><input type="checkbox" id="aKelime">Kelime</label><label title="Düzenli ifade"><input type="checkbox" id="aRegex">.*</label></div>
+    <input id="aGlob" placeholder="Dosyalar: *.java, !target/**" aria-label="Aranacak dosyalar">
+    <div id="aramaSonuc"></div>
+  </div>
+  <div class="panel" data-panel="git" hidden>
+    <div id="commitKutu" hidden><textarea id="commitMesaj" rows="3" placeholder="Commit mesajı" aria-label="Commit mesajı"></textarea><button id="commitDugme" class="ana">Seçilenleri commit et</button></div>
+    <div id="gitListe"></div>
+  </div>
+</aside>
+<section id="is" hidden aria-label="Düzenleyici">
+  <div id="sekmeler" role="tablist"></div>
+  <div id="uyari"></div>
+  <div id="alan"><div id="editor" hidden></div><div id="fark" hidden></div><p id="bosEditor">Soldan bir dosya seçin ya da <kbd>Ctrl</kbd>+<kbd>P</kbd> ile adını yazın.</p></div>
+  <div id="durumCubugu"><span id="durum"></span><button id="javaDurum" hidden></button></div>
+  <div id="tutamacTerminal" class="tutamac yatay" role="separator" aria-orientation="horizontal" hidden></div>
+  <div id="terminal" hidden><div id="ucSekmeler" role="tablist"></div><div id="uclar"></div></div>
+</section>
+<div id="tutamacSohbet" class="tutamac" role="separator" aria-orientation="vertical"></div>
+<main id="ekran"></main>
+<dialog id="klasor"></dialog>
+<div id="bildirim" role="status"></div>
+<noscript>Bu arayüz JavaScript gerektirir.</noscript>
+<script src="/assets/app.js" type="module"></script>
+</body>
+</html>

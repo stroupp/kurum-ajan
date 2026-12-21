@@ -11,6 +11,8 @@ import { RetainedImage } from "./retained-image"
 import { action, parseReleaseVersion, type Policy } from "./updater-action"
 import { errorMessage } from "../util/error"
 
+const KURUM: boolean = true
+
 export const methods = ["curl", "npm", "pnpm", "bun", "yarn", "vp", "brew", "winget"] as const
 
 export type Method = (typeof methods)[number]
@@ -316,6 +318,15 @@ const make = Effect.gen(function* () {
     const distribution = method === "brew" ? "homebrew" : "npm"
     // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
     const core = method === "brew" && installedFormula === "opencode"
+    // Kurum sürümü: güncelleme yalnızca iç dağıtımla yapılır, dışarıya sorulmaz.
+    if (KURUM)
+      return yield* Effect.fail(
+        new UpgradeError({
+          title: "Otomatik güncelleme kapalı",
+          detail: "Bu sürüm kurum içinden dağıtılır.",
+          retry: "Yeni sürüm için yöneticinize başvurun.",
+        }),
+      )
     const response = yield* Effect.tryPromise({
       try: (signal) =>
         fetch(

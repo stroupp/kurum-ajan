@@ -1,0 +1,2 @@
+import { Java } from "../kaynak/packages/core/src/kurum/java"; import path from "node:path"; import { execFileSync } from "node:child_process"
+const R:string=(await import("./ornek.cjs")).default.PR;const s=Java.get(R);await s.start();while(s.phase!=="hazir")await Bun.sleep(100);await Bun.sleep(1000);s.reload();await Bun.sleep(7000);console.log("yeniden yükleme sonrası git:",execFileSync("git",["status","--short"],{cwd:R,encoding:"utf8"}).trim()||"temiz");await s.stop();process.exit(0)

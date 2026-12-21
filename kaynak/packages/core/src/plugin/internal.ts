@@ -84,22 +84,12 @@ import { EnvSecretTool } from "../tool/plugin/env-secret.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
 import { ClassifyTool } from "../tool/plugin/classify.js"
-import { ImageGenerateTool } from "../tool/plugin/image-generate.js"
-import { VideoGenerateTool } from "../tool/plugin/video-generate.js"
 import { CdTool } from "../tool/plugin/cd.js"
-import { MachineTools } from "../tool/plugin/machine.js"
-import { McpEventTools } from "../tool/plugin/mcp-events.js"
 import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
-import { OpenCodeTools } from "../tool/plugin/opencode.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { ReadTool } from "../tool/plugin/read.js"
-import { ArtifactTools } from "../tool/plugin/artifact.js"
-import { AutomationTools } from "../tool/plugin/automation.js"
-import { CrossSessionTools } from "../tool/plugin/cross-session.js"
-import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { WaitTool } from "../tool/plugin/wait.js"
-import { SessionSearchTools } from "../tool/plugin/session-search.js"
 import { ShellTool } from "../tool/plugin/shell.js"
 import { SkillTool } from "../tool/plugin/skill.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
@@ -109,10 +99,12 @@ import { CodeModeRepl } from "../codemode/repl.js"
 import { TodoTool } from "../tool/plugin/todo.js"
 import { Tool } from "../tool.js"
 import { ToolOutput } from "../tool-output.js"
-import { WebFetchTool } from "../tool/plugin/webfetch.js"
-import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
+import { BrowserTool } from "../kurum/browser-tool.js"
+import { DesktopTool } from "../kurum/desktop-tool.js"
+import { JavaTool } from "../kurum/java-tool.js"
+import { KurumPolicy } from "../kurum/policy.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
@@ -123,23 +115,15 @@ import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
-import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
-import { ProviderPlugins } from "./provider.js"
 import { ProviderRefresh } from "./provider/refresh.js"
 import { GatewayDiscoveryPlugin } from "./provider/discovery.js"
-import { DynamicProviderPlugin } from "./provider/dynamic.js"
-import { OpencodePlugin } from "./provider/opencode.js"
-import { WebSearchPlugins } from "./websearch/index.js"
-import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
 import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
-import { WarmingPlugin } from "./warming.js"
-import { WellKnownPlugin } from "../wellknown/plugin.js"
 
 const nodes = [
   Agent.node,
@@ -228,7 +212,6 @@ const pre = [
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
   McpCodeModeDefaultsPlugin.Plugin,
-  WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
   AgentPlugin.Plugin,
   ForkNoticePlugin.Plugin,
@@ -236,11 +219,7 @@ const pre = [
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
-  SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
-  ModelsDevPlugin,
-  ...ProviderPlugins,
-  ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,
   VerbosityPlugin.Plugin,
@@ -249,39 +228,30 @@ const pre = [
   EnvSecretTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
-  ImageGenerateTool.Plugin,
-  VideoGenerateTool.Plugin,
   ClassifyTool.Plugin,
-  OpenCodeTools.Plugin,
-  McpEventTools.Plugin,
   McpResourceTools.Plugin,
   QuestionTool.Plugin,
   ReadTool.Plugin,
-  ArtifactTools.Plugin,
-  AutomationTools.Plugin,
   CancelTool.Plugin,
   WaitTool.Plugin,
   CdTool.Plugin,
-  MachineTools.Plugin,
-  CrossSessionTools.Plugin,
-  SessionInterruptTool.Plugin,
-  SessionSearchTools.Plugin,
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
-  WebFetchTool.Plugin,
-  WebSearchTool.Plugin,
   WriteTool.Plugin,
-  WarmingPlugin.Plugin,
+  BrowserTool.Plugin,
+  DesktopTool.Plugin,
+  JavaTool.Plugin,
+  KurumPolicy.RememberPlugin,
+  KurumPolicy.Plugin,
 ] as const satisfies readonly InternalPlugin[]
 
 const post = [
   ConfigInstructionPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
-  BrowserPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,
@@ -299,14 +269,12 @@ const post = [
   // After config's plugin, so the providers it discovers for already carry their configured settings and headers.
   GatewayDiscoveryPlugin,
   // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.
-  DynamicProviderPlugin,
-  ConfigObservers.websearch,
   ConfigPolicyPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]
 
 // Repository config must not switch off policy enforcement or the Console connection that delivers
 // organization statements, so plugin remove operations skip these IDs.
-export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id])
+export const guarded: ReadonlySet<string> = new Set([ConfigPolicyPlugin.Plugin.id])
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

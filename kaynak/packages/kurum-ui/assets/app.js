@@ -1,0 +1,668 @@
+import { $, api, bildir, d, dene, el, giris, girisVar, konum, markdown, seciliModel } from "./ortak.js"
+import { ayarAc, bagla, durumYukle } from "./ayar.js"
+import { ac, cikabilir, hepsiniKaydet, kirliler, kur, panelAc, projeDegisti } from "./ide.js"
+import { javaBirak, javaKur } from "./java.js"
+import { terminalBirak, terminalHatirla, terminalKur } from "./terminal.js"
+import { coz, komutlariYukle, menuGuncelle, menuTusu } from "./girdi.js"
+
+// ---- araç kartları ----
+const ARAC = {
+  read: "Dosya okuma", edit: "Dosya düzenleme", write: "Dosya yazma", patch: "Yama", shell: "Komut",
+  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza",
+}
+const EYLEM = {
+  edit: "Dosya değiştirmek istiyor", shell: "Komut çalıştırmak istiyor", read: "Dosya okumak istiyor",
+  external_directory: "Proje dışındaki bir klasöre erişmek istiyor", subagent: "Alt ajan başlatmak istiyor",
+  browser: "Edge'de bu adreste çalışmak istiyor", browser_critical: "Edge'de geri alınması zor olabilecek bir işlem yapmak istiyor",
+  desktop: "Bu uygulamayı kullanmak istiyor", desktop_critical: "Uygulamada geri alınması zor olabilecek bir işlem yapmak istiyor",
+  remember: "Hafızaya not eklemek istiyor", skill: "Beceri yüklemek istiyor",
+}
+const DURUM = { streaming: "hazırlanıyor", running: "çalışıyor", completed: "bitti", error: "hata" }
+const ozet = (g = {}) => String((typeof g.action === "string" && `${g.action} ${g.url ?? g.window ?? g.text ?? g.key ?? g.ref ?? ""}`) || (g.todos && `${g.todos.filter((t) => t.status === "completed").length}/${g.todos.length} tamamlandı`) || (g.note ?? g.command ?? g.path ?? g.filePath ?? g.file ?? g.pattern ?? g.description ?? g.prompt ?? g.name ?? ""))
+const satirTuru = (s) => (s[0] === "+" && !s.startsWith("+++") ? "ekle" : s[0] === "-" && !s.startsWith("---") ? "sil" : "")
+const fark = (yama) => el("pre", { class: "fark" }, yama.split("\n").map((s) => el("span", { class: satirTuru(s) }, s)))
+const acKapa = (anahtar) => ({
+  open: d.acik.has(anahtar),
+  ontoggle: (e) => (e.target.open ? d.acik.add(anahtar) : d.acik.delete(anahtar)),
+})
+const ISDURUM = { completed: "✓", in_progress: "▸", cancelled: "–", pending: "○" }
+const yapilacaklar = (liste) => el("ul", { class: "isler" }, (liste ?? []).map((t) => el("li", { class: t.status }, el("b", {}, ISDURUM[t.status] ?? "○"), t.content)))
+/** Ekran görüntüsü kimlik doğrulama istediği için blob olarak yüklenir. */
+const resimler = new Map()
+function ekranGoruntusu(ad) {
+  // Görüntü sonradan yüklenince sayfa uzar; alttaysak altta kalınır.
+  const resim = el("img", { class: "ekran", alt: "Ajanın aldığı ekran görüntüsü", onload: () => altta && altaIn() })
+  if (!resimler.has(ad)) resimler.set(ad, api("GET", `/api/kurum/ekran?ad=${encodeURIComponent(ad)}`, undefined, true).then((c) => (c.ok ? c.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)))
+  resimler.get(ad).then((u) => (resim.src = u), () => resim.replaceWith(el("small", {}, "Görüntü artık yok.")))
+  return resim
+}
+function girdiGorunumu(ad, girdi) {
+  const eski = girdi.oldString ?? girdi.old
+  if (ad === "edit" && eski !== undefined)
+    return fark([...String(eski).split("\n").map((x) => "-" + x), ...String(girdi.newString ?? girdi.new ?? "").split("\n").map((x) => "+" + x)].join("\n"))
+  if (ad === "patch") return fark(String(girdi.patch ?? girdi.patchText ?? ""))
+  if (ad === "todowrite") return yapilacaklar(girdi.todos)
+  if (ad === "shell") return el("pre", {}, String(girdi.command ?? ""))
+  if (ad === "write") return fark(String(girdi.content ?? "").split("\n").map((x) => "+" + x).join("\n"))
+  if (Object.keys(girdi).length && ad !== "read") return el("pre", {}, JSON.stringify(girdi, null, 2))
+}
+const dosyaAraci = (ad, g) => ["read", "edit", "write"].includes(ad) && (g.path ?? g.filePath)
+function aracKarti(p, anahtar) {
+  const s = p.state
+  const girdi = typeof s.input === "object" && s.input ? s.input : {}
+  const metin = (s.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n")
+  const kutu = el("details", { class: `arac ${s.status === "error" ? "hata" : ""}`, ...acKapa(anahtar) },
+    el("summary", {},
+      el("b", {}, ARAC[p.name] ?? p.name),
+      el("span", { title: ozet(girdi) }, ozet(girdi).split("\n")[0]),
+      dosyaAraci(p.name, girdi) ? el("button", { class: "acdugme", title: "Düzenleyicide aç", onclick: (e) => {
+        e.preventDefault()
+        ac(girdi.path ?? girdi.filePath, girdi.newString ? { metin: String(girdi.newString) } : girdi.offset ? { satir: girdi.offset } : undefined)
+      } }, "Aç") : null,
+      el("i", {}, DURUM[s.status])))
+  const icerik = girdiGorunumu(p.name, girdi)
+  if (icerik) kutu.append(icerik)
+  if (s.error) kutu.append(el("pre", {}, s.error.message ?? JSON.stringify(s.error)))
+  if (metin) kutu.append(el("pre", {}, metin.length > 20000 ? metin.slice(0, 20000) + "\n… (kısaltıldı)" : metin))
+  return s.metadata?.ekran ? el("div", {}, kutu, ekranGoruntusu(s.metadata.ekran)) : kutu
+}
+function mesaj(m) {
+  if (m.type === "user")
+    return [el("div", { class: "kullanici" }, m.text, m.files?.length ? el("small", {}, m.files.map((f) => `📎 ${f.name ?? "dosya"}`).join("  ")) : null,
+      el("button", { class: "gerial", title: "Bu mesajdan sonraki konuşmayı ve dosya değişikliklerini geri al", onclick: () => geriAl(m) }, "Buraya geri al"))]
+  if (m.type === "compaction")
+    return [el("p", { class: "dusunce" }, m.status === "completed" ? "Konuşma uzadığı için önceki bölüm özetlendi." : "Konuşma özetleniyor…")]
+  if (m.type !== "assistant") return []
+  const parcalar = m.content.map((p, i) => {
+    if (p.type === "text") return p.text.trim() && el("div", { class: "metin", html: markdown(p.text) })
+    if (p.type === "reasoning")
+      return p.text.trim() && el("details", { class: "dusunce", ...acKapa(`${m.id}:${i}`) },
+        el("summary", {}, "Düşünme"), el("div", { class: "metin", html: markdown(p.text) }))
+    return aracKarti(p, `${m.id}:${p.id}`)
+  })
+  if (m.retry && !m.error) parcalar.push(el("p", { class: "dusunce" }, `LLM yanıt vermedi, yeniden deneniyor (${m.retry.attempt}. deneme): ${m.retry.error?.message ?? ""}`))
+  if (m.error) parcalar.push(el("div", { class: "hata-kutu" }, m.error.message ?? "Model yanıt veremedi."))
+  if (m.finish === "length")
+    parcalar.push(el("div", { class: "hata-kutu" }, "Yanıt en fazla çıktı sınırına takıldı. Sınırı LLM ayarlarından yükseltebilirsiniz."))
+  return parcalar.filter(Boolean)
+}
+
+// ---- onay ve soru kartları ----
+function izinKarti(p) {
+  const yanit = (decision) => dene(async () => {
+    await api("POST", `/api/session/${p.sessionID}/permission/${p.id}/reply`, { decision })
+    d.izinler = d.izinler.filter((x) => x.id !== p.id)
+    ciz()
+  })
+  // İzin, onu isteyen araç çağrısının tam girdisiyle birlikte gösterilir.
+  const cagri = p.source?.callID ?? p.source?.id ?? p.source?.toolCallID
+  const parca = d.mesajlar.flatMap((m) => m.content ?? []).find((x) => x.type === "tool" && x.id === cagri)
+  const girdi = parca && typeof parca.state.input === "object" ? parca.state.input : undefined
+  const ayrinti = girdi ? girdiGorunumu(parca.name, girdi) : typeof p.metadata?.diff === "string" ? fark(p.metadata.diff) : null
+  const ayni = parca?.name === "shell" && p.resources.length === 1 && p.resources[0] === girdi?.command
+  return el("div", { class: "kart", role: "group" },
+    el("h3", {}, EYLEM[p.action] ?? `${p.action} için izin istiyor`),
+    ayni ? null : el("pre", {}, p.resources.join("\n")),
+    ayrinti,
+    el("div", { class: "dugmeler" },
+      el("button", { class: "ana", onclick: yanit("once") }, "İzin ver"),
+      p.save?.length ? el("button", { onclick: yanit("always") }, "Bu tür için hep izin ver") : null,
+      el("button", { class: "tehlike", onclick: yanit("reject") }, "Reddet")),
+    p.save?.length ? el("small", {}, `“Hep izin ver” şunu kapsar: ${p.save.join(", ")}`) : null)
+}
+function formKarti(f) {
+  const kart = el("form", { class: "kart" }, el("h3", {}, f.title))
+  for (const a of f.fields.filter((x) => !x.hidden)) {
+    const blok = el("div", {}, el("p", {}, a.title ?? a.key), a.description ? el("small", {}, a.description) : null)
+    const tur = a.type === "multiselect" ? "checkbox" : "radio"
+    for (const s of a.options ?? [])
+      blok.append(el("label", { class: "secim" },
+        el("input", { type: tur, name: a.key, value: s.value }),
+        el("span", {}, s.label ?? s.value, s.description ? el("small", {}, s.description) : null)))
+    if (a.type === "boolean")
+      blok.append(el("label", { class: "secim" }, el("input", { type: "checkbox", name: a.key, value: "evet" }), el("span", {}, "Evet")))
+    else if (!a.options || a.custom)
+      blok.append(el("input", { name: `${a.key}__yazi`, "aria-label": a.title ?? a.key, placeholder: a.options ? "Başka bir yanıt yazın" : (a.placeholder ?? "") }))
+    kart.append(blok)
+  }
+  const bitir = () => {
+    d.formlar = d.formlar.filter((x) => x.id !== f.id)
+    ciz()
+  }
+  const gec = dene(async () => {
+    await api("DELETE", `/api/session/${f.sessionID}/form/${f.id}`)
+    bitir()
+  })
+  kart.append(el("div", { class: "dugmeler" },
+    el("button", { class: "ana", type: "submit" }, "Yanıtla"),
+    el("button", { type: "button", onclick: gec }, "Geç")))
+  kart.addEventListener("submit", (e) => {
+    e.preventDefault()
+    dene(async () => {
+      const veri = new FormData(kart)
+      const answer = {}
+      for (const a of f.fields) {
+        const yazi = String(veri.get(`${a.key}__yazi`) ?? "").trim()
+        const secilen = veri.getAll(a.key)
+        if (a.type === "multiselect") answer[a.key] = yazi ? [...secilen, yazi] : secilen
+        else if (a.type === "boolean") answer[a.key] = secilen.length > 0
+        else if (a.type === "number" || a.type === "integer") {
+          if (yazi) answer[a.key] = Number(yazi)
+        } else if (yazi || secilen[0]) answer[a.key] = yazi || secilen[0]
+      }
+      await api("POST", `/api/session/${f.sessionID}/form/${f.id}/reply`, { answer })
+      bitir()
+    })()
+  })
+  return kart
+}
+
+// ---- veri ----
+async function oturumlariYukle() {
+  if (!d.klasor) return
+  const [liste, etkin] = await Promise.all([
+    api("GET", `/api/session?limit=60&order=desc&directory=${encodeURIComponent(d.klasor)}${d.arama ? `&search=${encodeURIComponent(d.arama)}` : ""}`),
+    api("GET", "/api/session/active"),
+  ])
+  d.oturumlar = liste.data.filter((o) => !o.parentID && !o.time.archived)
+  d.calisan = new Set(Object.keys(etkin.data))
+}
+async function ajanlariYukle() {
+  if (!d.klasor) return
+  const cevap = await api("GET", `/api/agent?${konum()}`)
+  d.ajanlar = cevap.data.filter((a) => !a.hidden && a.mode !== "subagent")
+  ciz()
+}
+async function mesajlariYukle() {
+  const id = d.secili
+  if (!id) return
+  const [m, i, f, b] = await Promise.all([
+    api("GET", `/api/session/${id}/message?limit=200&order=desc`),
+    api("GET", `/api/session/${id}/permission`),
+    api("GET", `/api/session/${id}/form`),
+    api("GET", `/api/session/${id}/inbox`),
+  ])
+  if (id !== d.secili) return
+  d.mesajlar = m.data.reverse()
+  d.sirada = b.data.filter((x) => x.type === "user")
+  d.izinler = [...i.data, ...d.izinler.filter((p) => p.sessionID !== id)]
+  d.formlar = [...f.data, ...d.formlar.filter((p) => p.sessionID !== id)]
+}
+/** Bağlam doluluğu ve arka plan komutları; yalnızca bir adım bitince okunur. */
+async function ozetYukle() {
+  const id = d.secili
+  const [k, s] = await Promise.all([
+    id ? api("GET", `/api/experimental/session/${id}/context/usage?topItems=1`).then((c) => c.data.window, () => null) : null,
+    d.klasor ? api("GET", `/api/shell?${konum()}`).then((c) => c.data.filter((x) => x.status === "running"), () => []) : [],
+  ])
+  if (id !== d.secili) return
+  d.kullanim = k
+  d.kabuklar = s
+  ciz()
+}
+let bekleyen = false
+let tekrar = false
+async function tazele() {
+  if (bekleyen) {
+    tekrar = true
+    return
+  }
+  bekleyen = true
+  try {
+    await mesajlariYukle()
+    ciz()
+  } catch {
+    // Sunucu kapanmış olabilir; olay akışı yeniden bağlanınca tazelenir.
+  }
+  setTimeout(() => {
+    bekleyen = false
+    if (tekrar) {
+      tekrar = false
+      tazele()
+    }
+  }, 120)
+}
+
+// Sunucu olayları: metin parçaları doğrudan eklenir, gerisi sunucudan tazelenir.
+async function olaylariDinle() {
+  for (;;) {
+    try {
+      const cevap = await api("GET", "/api/event", undefined, true)
+      if (cevap.status === 401) return oturumYok()
+      const okuyucu = cevap.body.pipeThrough(new TextDecoderStream()).getReader()
+      if (d.secili) tazele()
+      let tampon = ""
+      for (;;) {
+        const { value, done } = await okuyucu.read()
+        if (done) break
+        tampon += value
+        const bloklar = tampon.split(/\r?\n\r?\n/)
+        tampon = bloklar.pop()
+        for (const b of bloklar) {
+          const veri = b.split(/\r?\n/).filter((s) => s.startsWith("data:")).map((s) => s.slice(5)).join("\n")
+          if (veri) olay(JSON.parse(veri))
+        }
+      }
+    } catch (hata) {
+      console.warn("olay akışı koptu", hata)
+    }
+    await new Promise((r) => setTimeout(r, 1500))
+  }
+}
+let listeSayaci
+let ajanSayaci
+let ozetSayaci
+function olay({ type = "", data }) {
+  data ??= {}
+  dispatchEvent(new CustomEvent("kurum-olay", { detail: { type, data } }))
+  // Klasör ilk açıldığında ajanlar sonradan yüklenir.
+  if (type === "agent.updated" || type === "config.updated" || type === "server.connected") {
+    clearTimeout(ajanSayaci)
+    ajanSayaci = setTimeout(() => Promise.all([ajanlariYukle(), komutlariYukle()]).catch(() => {}), 200)
+    return
+  }
+  if (type === "permission.asked") {
+    if (!d.izinler.some((p) => p.id === data.id)) d.izinler.push(data)
+    return ciz()
+  }
+  if (type === "permission.replied") {
+    d.izinler = d.izinler.filter((p) => p.id !== data.requestID)
+    return ciz()
+  }
+  if (type === "form.created") {
+    if (!d.formlar.some((f) => f.id === data.form.id)) d.formlar.push(data.form)
+    return ciz()
+  }
+  if (type === "form.replied" || type === "form.cancelled") {
+    d.formlar = d.formlar.filter((f) => f.id !== data.id)
+    return ciz()
+  }
+  if (type === "session.execution.started") {
+    d.calisan.add(data.sessionID)
+    if (data.sessionID === d.secili) d.hata = null
+    ciz()
+  }
+  if (/^session\.execution\.(succeeded|failed|interrupted)$/.test(type)) {
+    d.calisan.delete(data.sessionID)
+    if (type.endsWith("failed") && data.sessionID === d.secili) d.hata = data.error?.message ?? "İşlem başarısız oldu."
+    ciz()
+  }
+  if (/^session\.(step\.ended|execution\.\w+|compaction\.ended|revert\.\w+)$/.test(type) || type.startsWith("shell.")) {
+    clearTimeout(ozetSayaci)
+    ozetSayaci = setTimeout(ozetYukle, 300)
+  }
+  if (["session.created", "session.renamed", "session.deleted", "session.archived", "session.revert.staged", "session.revert.cleared", "session.revert.committed", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"].includes(type)) {
+    clearTimeout(listeSayaci)
+    listeSayaci = setTimeout(() => oturumlariYukle().then(ciz, () => {}), 200)
+  }
+  if (data.sessionID !== d.secili) return
+  if (type === "session.text.delta" || type === "session.reasoning.delta") {
+    const m = d.mesajlar.find((x) => x.id === data.assistantMessageID)
+    const tur = type.includes("reasoning") ? "reasoning" : "text"
+    const parca = m?.content.filter((p) => p.type === tur)[data.ordinal]
+    if (parca) {
+      parca.text += data.delta
+      ciz()
+    }
+    return
+  }
+  if (type.startsWith("session.") && !type.endsWith(".delta")) tazele()
+}
+
+// ---- çizim ----
+function yanCiz() {
+  $("#proje span").textContent = d.klasor.split(/[\\/]/).filter(Boolean).at(-1) ?? "Klasör seçin"
+  $("#proje").title = d.klasor || "Proje klasörünü seçin"
+  $("#yeni").disabled = !d.klasor
+  // Ayarlar sayfası geniş alan ister; düzenleyici o sırada gizlenir.
+  document.body.classList.toggle("ayarda", d.sayfa === "ayar")
+  $("#oturumlar").replaceChildren(...(d.oturumlar.length
+    ? d.oturumlar.map((o) => el("button", {
+        class: d.calisan.has(o.id) ? "calisan" : "",
+        "aria-current": String(o.id === d.secili && d.sayfa === "sohbet"),
+        title: o.title ?? "",
+        onclick: () => oturumAc(o.id),
+      }, o.title || "Yeni sohbet"))
+    : [el("p", {}, d.klasor ? "Bu projede sohbet yok." : "")]))
+}
+let cizim = 0
+const ciz = () => {
+  // Pencere arka plandayken requestAnimationFrame durur; zamanlayıcı durmaz.
+  cizim ||= setTimeout(() => {
+    cizim = 0
+    yanCiz()
+    if (d.sayfa === "sohbet") sohbetCiz()
+  }, 16)
+}
+
+function sohbetIskelet() {
+  const alan = el("textarea", {
+    id: "girdi", rows: 2, placeholder: "Ne yapılsın?  / komutlar · @ dosya ekle · Shift+Enter yeni satır", "aria-label": "Mesaj", value: d.taslak,
+    oninput: (e) => {
+      d.taslak = e.target.value
+      e.target.style.height = "auto"
+      e.target.style.height = e.target.scrollHeight + "px"
+      ciz()
+      menuGuncelle(e.target)
+    },
+    onkeydown: (e) => {
+      if (menuTusu(e)) return
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return
+      e.preventDefault()
+      gonder()
+    },
+  })
+  const ajanDegis = dene(async (e) => {
+    d.ajan = e.target.value
+    localStorage.setItem("kurum-ajan", d.ajan)
+    if (!d.secili) return
+    await api("POST", `/api/session/${d.secili}/agent`, { agent: d.ajan })
+    await oturumlariYukle()
+  })
+  const modelDegis = dene(async (e) => {
+    d.model = e.target.value
+    const m = seciliModel()
+    if (!d.secili) return
+    await api("POST", `/api/session/${d.secili}/model`, { model: { providerID: m.id, id: m.model } })
+    await oturumlariYukle()
+  })
+  $("#ekran").replaceChildren(
+    el("div", { class: "ust" }, el("h1", { title: "Adını değiştirmek için çift tıklayın", ondblclick: dene(adDegistir) }),
+      el("button", { id: "kabukDugme", onclick: dene(kabuklarAc) }),
+      el("button", { id: "farkDugme", onclick: dene(farkAc) }, "Değişiklikler"),
+      el("button", { id: "silDugme", class: "tehlike", onclick: dene(oturumSil) }, "Sil")),
+    el("div", { class: "akis" }, el("div", { class: "ic", id: "akis" })),
+    el("div", { class: "alt" }, el("div", { id: "ustbilgi" }), el("div", { class: "yazma" }, el("div", { id: "menu", role: "listbox" }), alan,
+      el("div", { class: "dugmeler" },
+        el("select", { id: "ajanSec", "aria-label": "Ajan", onchange: ajanDegis }),
+        el("select", { id: "modelSec", "aria-label": "Model", onchange: modelDegis }),
+        el("span", { class: "bosluk" }),
+        el("button", { id: "baglam", title: "Konuşmanın bağlamda kapladığı yer. Basınca özetleyip yer açar.", onclick: dene(ozetle) }),
+        el("button", { id: "gonder", class: "ana", onclick: () => (d.calisan.has(d.secili) && !d.taslak.trim() ? durdur() : gonder()) }, "Gönder")))))
+  alan.focus()
+}
+const AJANAD = { build: "Geliştir", plan: "Planla (değiştirmez)", "kod-inceleme": "Kod incele", "test-yazari": "Test yaz" }
+let sonIcerik = ""
+let sonBekleyen = ""
+let altta = true
+const altaIn = () => {
+  const k = $(".akis")
+  if (k) k.scrollTop = k.scrollHeight
+}
+function sohbetCiz() {
+  if (!$("#girdi")) {
+    sohbetIskelet()
+    sonIcerik = ""
+  }
+  const oturum = d.oturumlar.find((o) => o.id === d.secili)
+  const calisiyor = d.calisan.has(d.secili)
+  $(".ust h1").textContent = (d.secili && oturum?.title) || "Yeni sohbet"
+  $("#farkDugme").hidden = $("#silDugme").hidden = !d.secili
+  const secenek = (kutu, liste, deger) => {
+    const imza = JSON.stringify([liste, deger])
+    if (kutu.dataset.imza === imza) return
+    kutu.dataset.imza = imza
+    kutu.replaceChildren(...liste.map(([v, t]) => el("option", { value: v, selected: v === deger }, t)))
+  }
+  secenek($("#ajanSec"), d.ajanlar.map((a) => [a.id, AJANAD[a.id] ?? a.name]), oturum?.agent ?? d.ajan)
+  const m = seciliModel()
+  secenek($("#modelSec"), (d.durum?.llm ?? []).map((x) => [`${x.id}/${x.model}`, x.modelName]),
+    oturum?.model ? `${oturum.model.providerID}/${oturum.model.id}` : m && `${m.id}/${m.model}`)
+  const dugme = $("#gonder")
+  dugme.textContent = calisiyor && !d.taslak.trim() ? "Durdur" : "Gönder"
+  dugme.disabled = !d.klasor || !m
+  const oran = d.secili && d.kullanim?.limit ? Math.min(100, Math.round((d.kullanim.measured / d.kullanim.limit) * 100)) : 0
+  $("#baglam").hidden = !oran
+  $("#baglam").textContent = `Bağlam %${oran}`
+  $("#kabukDugme").hidden = !d.kabuklar.length
+  $("#kabukDugme").textContent = `Arka planda ${d.kabuklar.length} komut`
+  ustBilgi(oturum, calisiyor)
+  // İçerik değişmediyse DOM'a dokunma: metin seçimi ve form girdileri korunur.
+  // Alt ajanların izin istekleri de üst sohbette gösterilir.
+  const izinler = d.izinler.filter((p) => p.sessionID === d.secili || (d.secili && !d.oturumlar.some((o) => o.id === p.sessionID)))
+  const formlar = d.formlar.filter((f) => f.sessionID === d.secili)
+  const imza = JSON.stringify([d.secili, d.mesajlar, d.sirada, oturum?.revert?.messageID, izinler, formlar, calisiyor, d.hata, !!m, d.klasor])
+  if (imza === sonIcerik) return
+  sonIcerik = imza
+  const kaydir = $(".akis")
+  const dipte = kaydir.scrollHeight - kaydir.scrollTop - kaydir.clientHeight < 90
+  const kesim = oturum?.revert ? d.mesajlar.findIndex((m) => m.id === oturum.revert.messageID) : -1
+  const icerik = d.secili ? (kesim < 0 ? d.mesajlar : d.mesajlar.slice(0, kesim)).flatMap(mesaj) : []
+  if (!d.secili) {
+    const adim = !m
+      ? ["Önce bir LLM ekleyin", "Banka içi modelin adresini girin; bağlantıyı ve araç çağırmayı burada test edebilirsiniz.", el("button", { class: "ana", onclick: ayarAc }, "LLM ekle")]
+      : !d.klasor
+        ? ["Proje klasörünü seçin", "Ajan yalnızca seçtiğiniz klasörde çalışır, dışına çıkmak için izin ister.", el("button", { class: "ana", onclick: () => klasorAc() }, "Klasör seç")]
+        : ["Ne üzerinde çalışalım?", "Örneğin: “Bu projenin yapısını açıkla” veya “Şu hatayı bul ve düzelt”."]
+    icerik.push(el("div", { class: "bos" }, el("h2", {}, adim[0]), el("p", {}, adim[1]), adim[2]))
+  }
+  icerik.push(...izinler.map(izinKarti), ...formlar.map(formKarti))
+  if (d.hata && !d.mesajlar.at(-1)?.error) icerik.push(el("div", { class: "hata-kutu" }, d.hata))
+  for (const b of d.sirada)
+    icerik.push(el("div", { class: "kullanici bekleyen" }, b.payload.text, el("small", {}, "Sırada; ajan bir sonraki adımda okuyacak"),
+      el("button", { class: "gerial", onclick: dene(async () => { await api("DELETE", `/api/session/${b.sessionID}/inbox/${b.id}`); tazele() }) }, "Vazgeç")))
+  if (calisiyor && !izinler.length && !formlar.length) icerik.push(el("p", { class: "dusunce" }, "Çalışıyor…"))
+  $("#akis").replaceChildren(...icerik)
+  // Yeni bir onay veya soru beklerken kullanıcı yukarıda olsa da kart gösterilir.
+  const bekleyenler = [...izinler, ...formlar].map((x) => x.id).join()
+  altta = dipte || (bekleyenler !== "" && bekleyenler !== sonBekleyen)
+  sonBekleyen = bekleyenler
+  if (altta) altaIn()
+}
+
+/** Mesaj kutusunun üstü: yapılacaklar, geri alma ve yarım kalan iş. */
+let sonBilgi = ""
+function ustBilgi(oturum, calisiyor) {
+  const sonIs = d.secili ? d.mesajlar.flatMap((m) => m.content ?? []).filter((p) => p.type === "tool" && p.name === "todowrite").at(-1)?.state.input?.todos : undefined
+  const acikIs = sonIs?.some((t) => t.status === "pending" || t.status === "in_progress") ? sonIs : undefined
+  const son = d.mesajlar.at(-1)
+  const yarim = d.secili && !calisiyor && !oturum?.revert && (oturum?.outcome === "interrupted" || oturum?.outcome === "failed" || son?.error)
+  const imza = JSON.stringify([acikIs, oturum?.revert, yarim, d.secili])
+  if (imza === sonBilgi && $("#ustbilgi").childNodes.length) return
+  sonBilgi = imza
+  $("#ustbilgi").replaceChildren(...[
+    acikIs && el("details", { class: "isler-kutu", ...acKapa("isler") }, el("summary", {}, `Yapılacaklar ${acikIs.filter((t) => t.status === "completed").length}/${acikIs.length} · ${acikIs.find((t) => t.status === "in_progress")?.content ?? ""}`), yapilacaklar(acikIs)),
+    oturum?.revert && el("div", { class: "serit" }, `Konuşma geri alındı${oturum.revert.files?.length ? `, ${oturum.revert.files.length} dosya eski haline döndü` : ""}. Yeni mesaj gönderince kalıcı olur.`,
+      el("button", { onclick: dene(async () => { await api("DELETE", `/api/session/${d.secili}/revert`); await oturumlariYukle(); await mesajlariYukle(); ciz() }) }, "Geri almaktan vazgeç")),
+    yarim && el("div", { class: "serit" }, "İş yarım kaldı.", el("button", { class: "ana", onclick: devamEt }, "Kaldığı yerden devam et")),
+  ].filter(Boolean))
+}
+
+// ---- işlemler ----
+const devamEt = dene(async () => {
+  await api("POST", `/api/session/${d.secili}/prompt`, { text: "Kaldığın yerden devam et. Önce dosyaların şu anki durumuna bak; tamamlanmış adımları yineleme." })
+  tazele()
+})
+const geriAl = dene(async (m) => {
+  if (d.calisan.has(d.secili)) throw new Error("Önce çalışan işi durdurun.")
+  const cevap = await api("POST", `/api/session/${d.secili}/revert/stage`, { messageID: m.id, files: true })
+  await oturumlariYukle()
+  const oturum = d.oturumlar.find((o) => o.id === d.secili)
+  if (oturum) oturum.revert = cevap.data
+  d.taslak = m.text
+  $("#girdi").value = m.text
+  ciz()
+})
+async function ozetle() {
+  if (!d.secili) return
+  await api("POST", `/api/session/${d.secili}/compact`, {})
+  bildir("Konuşma özetleniyor.")
+}
+async function adDegistir() {
+  if (!d.secili) return
+  const ad = prompt("Sohbetin adı", d.oturumlar.find((o) => o.id === d.secili)?.title ?? "")?.trim()
+  if (!ad) return
+  await api("PATCH", `/api/session/${d.secili}`, { title: ad })
+  await oturumlariYukle()
+  ciz()
+}
+async function kabuklarAc() {
+  const kutu = $("#klasor")
+  kutu.replaceChildren(el("h2", {}, "Arka planda çalışan komutlar"),
+    ...d.kabuklar.map((k) => el("div", { class: "llm" }, el("div", {}, el("code", {}, k.command), el("small", {}, k.cwd)),
+      el("button", { class: "tehlike", onclick: dene(async (e) => { await api("DELETE", `/api/shell/${k.id}?${konum()}`); e.target.closest(".llm").remove(); await ozetYukle() }) }, "Durdur"))),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
+  kutu.showModal()
+}
+const hatirla = (son) => api("PUT", "/api/kurum/ayar", { son }).catch(() => {})
+
+const oturumAc = dene(async (id) => {
+  Object.assign(d, { sayfa: "sohbet", secili: id, mesajlar: [], sirada: [], kullanim: null, hata: null })
+  hatirla({ oturum: id })
+  ozetYukle()
+  await mesajlariYukle()
+  yanCiz()
+  sohbetCiz()
+  $(".akis").scrollTop = $(".akis").scrollHeight
+})
+/** Ayarlardan, açık olan sohbete döner. */
+function sohbeteDon() {
+  if (d.secili) return oturumAc(d.secili)
+  yeniSohbet()
+}
+function yeniSohbet() {
+  Object.assign(d, { sayfa: "sohbet", secili: null, mesajlar: [], sirada: [], kullanim: null, hata: null })
+  yanCiz()
+  sohbetCiz()
+  $("#girdi").focus()
+}
+const gonder = dene(async () => {
+  const metin = d.taslak.trim()
+  const m = seciliModel()
+  if (!metin || !m || !d.klasor) return
+  if (metin === "/yeni") {
+    d.taslak = ""
+    $("#girdi").value = ""
+    return yeniSohbet()
+  }
+  if (kirliler().length && confirm(`Kaydedilmemiş ${kirliler().length} dosya var. Ajan yalnızca kaydedilmiş hali görür. Kaydedip göndereyim mi?`) && !(await hepsiniKaydet())) return
+  const istek = coz(metin)
+  if (istek.komut === "ozetle") {
+    d.taslak = ""
+    $("#girdi").value = ""
+    return ozetle()
+  }
+  if (!d.secili) {
+    const cevap = await api("POST", "/api/session", {
+      agent: d.ajan,
+      model: { providerID: m.id, id: m.model },
+      location: { directory: d.klasor },
+    })
+    d.secili = cevap.data.id
+    if (!d.oturumlar.some((o) => o.id === d.secili)) d.oturumlar.unshift(cevap.data)
+    hatirla({ oturum: d.secili })
+  }
+  if (istek.komut) await api("POST", `/api/session/${d.secili}/command`, { name: istek.komut, text: istek.text, files: istek.files })
+  else await api("POST", `/api/session/${d.secili}/prompt`, { text: istek.text, files: istek.files })
+  d.taslak = ""
+  d.hata = null
+  const alan = $("#girdi")
+  alan.value = ""
+  alan.style.height = "auto"
+  $(".akis").scrollTop = $(".akis").scrollHeight
+  tazele()
+})
+const durdur = dene(async () => {
+  await api("POST", `/api/session/${d.secili}/interrupt`)
+  tazele()
+})
+async function oturumSil() {
+  if (!confirm("Bu sohbet kalıcı olarak silinsin mi? Dosya değişiklikleri geri alınmaz.")) return
+  await api("DELETE", `/api/session/${d.secili}`)
+  d.oturumlar = d.oturumlar.filter((o) => o.id !== d.secili)
+  yeniSohbet()
+}
+async function farkAc() {
+  const cevap = await api("GET", `/api/session/${d.secili}/diff`)
+  const kutu = $("#klasor")
+  const dosyalar = cevap.data.map((f) => el("details", { class: "arac" },
+    el("summary", {}, el("b", {}, f.file), el("span", {}), el("i", {}, `+${f.additions} −${f.deletions}`)), fark(f.patch)))
+  kutu.replaceChildren(el("h2", {}, "Bu sohbetteki değişiklikler"),
+    ...(dosyalar.length ? dosyalar : [el("p", {}, "Değişen dosya yok. Değişiklik takibi yalnızca Git deposu olan projelerde çalışır.")]),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
+  kutu.showModal()
+}
+const klasorAc = dene(async (yol = d.klasor) => {
+  const kutu = $("#klasor")
+  let v
+  try {
+    v = await api("GET", `/api/kurum/klasor?yol=${encodeURIComponent(yol)}`)
+  } catch {
+    if (yol) bildir("Klasör açılamadı.")
+    v = await api("GET", "/api/kurum/klasor")
+  }
+  const sec = dene(async () => {
+    if (v.path !== d.klasor && !cikabilir()) return
+    const farkli = v.path !== d.klasor
+    if (farkli) {
+      terminalBirak()
+      javaBirak()
+    }
+    d.klasor = v.path
+    localStorage.setItem("kurum-klasor", v.path)
+    hatirla({ klasor: v.path, oturum: "" })
+    kutu.close()
+    d.oturumlar = []
+    await Promise.all([oturumlariYukle(), ajanlariYukle(), komutlariYukle()])
+    yeniSohbet()
+    if (farkli) await projeDegisti()
+  })
+  const yolGirdi = el("input", {
+    value: v.path, "aria-label": "Klasör yolu", placeholder: "C:\\projeler\\uygulama",
+    onkeydown: (e) => e.key === "Enter" && klasorAc(e.target.value.trim()),
+  })
+  kutu.replaceChildren(el("h2", {}, "Proje klasörü"), yolGirdi,
+    el("ul", {},
+      v.parent !== null ? el("li", {}, el("button", { onclick: () => klasorAc(v.parent) }, "↑ Üst klasör")) : null,
+      v.folders.map((f) => el("li", {}, el("button", { onclick: () => klasorAc(f.path) }, f.name)))),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }),
+      el("button", { onclick: () => kutu.close() }, "Vazgeç"),
+      el("button", { class: "ana", disabled: !v.path, onclick: sec }, "Bu klasörü kullan")))
+  if (!kutu.open) kutu.showModal()
+})
+
+// ---- başlangıç ----
+function oturumYok() {
+  document.body.replaceChildren(el("div", { class: "bos", style: "grid-column:1/-1" },
+    el("h2", {}, "Oturum kapalı"),
+    el("p", {}, "Kurum Ajan'ın siyah penceresine geçip Enter'a basın; arayüz yeniden açılır.")))
+}
+async function baslat() {
+  $("#proje").onclick = () => klasorAc()
+  $("#yeni").onclick = yeniSohbet
+  $("#ayarlar").onclick = () => (d.sayfa === "ayar" ? sohbeteDon() : ayarAc())
+  kur()
+  terminalKur()
+  javaKur()
+  $("#ara").oninput = (e) => {
+    d.arama = e.target.value.trim()
+    clearTimeout(listeSayaci)
+    listeSayaci = setTimeout(() => oturumlariYukle().then(ciz, () => {}), 250)
+  }
+  bagla({ donus: sohbeteDon, degisti: async () => { if (d.klasor) await ajanlariYukle() } })
+  await giris()
+  try {
+    if (!girisVar()) return oturumYok()
+    await durumYukle()
+  } catch {
+    return oturumYok()
+  }
+  document.title = $(".marka strong").textContent = d.durum.ad
+  // Bağlantı noktası değişse de son klasör ve sohbet sunucuda durur.
+  d.klasor ||= d.durum.ayar.son.klasor ?? ""
+  try {
+    await Promise.all([oturumlariYukle(), ajanlariYukle(), komutlariYukle()])
+  } catch {
+    d.klasor = ""
+  }
+  const son = d.durum.ayar.son.oturum
+  if (!d.durum.llm.length) ayarAc("model")
+  else if (d.durum.adimlar.some((a) => a.durum === "hata")) ayarAc("durum")
+  else if (son && d.oturumlar.some((o) => o.id === son)) await oturumAc(son)
+  else ciz()
+  olaylariDinle()
+  if (!d.klasor) panelAc("sohbetler")
+  await projeDegisti()
+  await terminalHatirla()
+}
+baslat()

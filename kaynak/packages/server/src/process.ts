@@ -198,6 +198,9 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
       ).pipe(Layer.provideMerge(NodeHttpServer.layerHttpServices)),
       applicationScope,
     )
+    // Kurum sürümü: çift tıklanan pencere de yarım kalan işi sürdürür. Tek örnek olduğu açılışta güvenceye alınır.
+    if (!lifecycle && process.env.KURUM_DEVAM === "1")
+      yield* installRestartContinuity(context).pipe(Effect.provideService(Scope.Scope, applicationScope))
     if (lifecycle) {
       yield* installRestartContinuity(context).pipe(Effect.provideService(Scope.Scope, applicationScope))
     }

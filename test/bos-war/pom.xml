@@ -1,0 +1,1 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>a</groupId><artifactId>bos-war</artifactId><version>1</version><packaging>war</packaging><properties><maven.compiler.release>17</maven.compiler.release><failOnMissingWebXml>false</failOnMissingWebXml></properties></project>

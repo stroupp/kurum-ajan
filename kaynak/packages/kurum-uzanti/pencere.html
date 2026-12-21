@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kurum Ajan</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+body{width:300px;margin:0;padding:14px;display:grid;gap:10px}
+h1{font-size:15px;margin:0}
+p{margin:0}
+small{opacity:.75}
+input,button{font:inherit;padding:7px 10px;border-radius:7px;border:1px solid #8886;width:100%;box-sizing:border-box}
+button{cursor:pointer}
+button.ana{background:#0f5c63;color:#fff;border-color:#0f5c63;font-weight:600}
+.hata{color:#c62828}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>Kurum Ajan Köprüsü</h1>
+<p id="durum"></p>
+<div id="esleme" hidden>
+  <p><small>Kurum Ajan → Ayarlar → Edge bölümündeki eşleştirme kodunu yapıştırın.</small></p>
+  <input id="kod" aria-label="Eşleştirme kodu" autocomplete="off">
+  <button id="esles" class="ana" style="margin-top:8px">Eşleştir</button>
+</div>
+<button id="paylas" class="ana" hidden></button>
+<p id="not"><small>Ajan yalnızca paylaştığınız ve kendi açtığı sekmeleri görür.</small></p>
+<button id="unut" hidden>Eşleştirmeyi kaldır</button>
+<p id="hata" class="hata" role="alert"></p>
+<script src="pencere.js"></script>
+</body>
+</html>

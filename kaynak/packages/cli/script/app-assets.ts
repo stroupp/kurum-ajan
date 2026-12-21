@@ -5,8 +5,8 @@ import { brotliCompress, constants } from "node:zlib"
 import { AppArchive } from "../src/app-archive"
 import { collectFiles } from "./files"
 
-const DEFAULT_WEB_DIR = path.resolve(import.meta.dirname, "../../desktop/target/web")
-const REQUIRED_WEB_ASSETS = ["index.html", "boot.js", "app.js", "app_bg.wasm"] as const
+const DEFAULT_WEB_DIR = path.resolve(import.meta.dirname, "../../kurum-ui")
+const REQUIRED_WEB_ASSETS = ["index.html", "assets/app.js", "assets/app.css"] as const
 
 export async function buildAppArchive(channel: string, _version: string, options?: { skipBuild?: boolean }) {
   if (options?.skipBuild) return AppArchive.encode([])

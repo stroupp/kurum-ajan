@@ -1,0 +1,1 @@
+class P{static void Main(string[] a){System.IO.File.WriteAllText(System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory,"acilan.txt"),string.Join(" ",a));}}

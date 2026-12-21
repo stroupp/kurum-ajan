@@ -1,0 +1,92 @@
+# Kurum Ajan
+
+Kurum içi bir LLM ile çalışan, kurulum istemeyen kodlama ajanı ve küçük IDE. [OpenCode](https://github.com/anomalyco/opencode) 2.6.6'dan
+uyarlandı. Windows 10/11 x64 ve Edge içindir; arayüzü Türkçedir.
+
+*An install-free coding agent and small IDE for Windows that talks only to a private, OpenAI-compatible LLM. Forked from OpenCode 2.6.6.
+The interface and documentation are in Turkish.*
+
+![Java tamamlama ve hata işaretleme](belgeler/ekran.png)
+
+## İndirme
+
+[Sürümler](../../releases/latest) sayfasındaki `KurumAjan-tasinabilir.zip` dosyasını bir klasöre açın ve `kurum-ajan.exe`'yi çalıştırın.
+Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata çözümleri: [paket/OKUBENI.md](paket/OKUBENI.md).
+
+`.exe` imzasızdır; SmartScreen veya AppLocker engelleyebilir.
+
+## Neler yapar?
+
+- **LLM'i siz eklersiniz.** OpenAI uyumlu ve araç çağırabilen bir sunucu yeterlidir. Hazır model listesi ve dış sağlayıcı yoktur.
+- **Ajan:** dosya okuma ve düzenleme, komut çalıştırma, planlama, alt ajanlar, kalıcı hafıza, komutlar, beceriler ve onay kuralları.
+- **IDE:** dosya ağacı, düzenleyici, arama, Git, terminal ve değişiklik görünümü.
+- **Java:** tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Ajan düzenlediği dosyanın derleme hatalarını hemen görür.
+- **Edge ve masaüstü kontrolü:** ekran görüntüsüyle değil erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır.
+- **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
+
+## Ağ kilidi ve sınırları
+
+Uygulama yalnızca özel ağa çözülen veya yöneticinin izin verdiği adreslere bağlanır. OpenCode'un model kataloğu, güncelleme denetimi,
+web araması ve telemetri aktarımı çıkarıldı veya kapatıldı. LLM anahtarı Windows DPAPI ile şifrelenir.
+
+Bu bir güvenlik duvarı değildir. Ajanın çalıştırdığı bir program vekil ayarına uymazsa kilidin dışında kalır; kesin güvence için
+internet çıkışını ağda kapatın. Komutlar kum havuzunda değil, sizin Windows yetkinizle çalışır.
+
+Testler sahte bir LLM sunucusuyla yapılır. Kendi modelinizle denemeden önce uygulamadaki **Bağlantıyı test et** adımını çalıştırın.
+
+## Kaynak düzeni
+
+| Klasör | İçerik |
+| --- | --- |
+| `kaynak/` | OpenCode kaynağı ve değişiklikler. Eklenen kod `packages/*/src/kurum`, `packages/kurum-ui` ve `packages/kurum-uzanti` altındadır. |
+| `paket/` | Zip'e giren belgeler; derlenen `.exe` de buraya yazılır. |
+| `tools/` | Bun, düzenleyici paketleme ve Java desteği hazırlama betikleri. |
+| `test/` | Uçtan uca testler ve sahte LLM sunucusu. |
+
+İlk kayıt OpenCode 2.6.6'nın değiştirilmemiş halidir; ikinci kayıtla farkı bütün değişiklikleri gösterir.
+
+## Derleme
+
+Node.js, Git ve internet erişimi olan bir Windows bilgisayarda, PowerShell ile:
+
+```powershell
+git clone https://github.com/stroupp/kurum-ajan.git C:\kurum-ajan
+cd C:\kurum-ajan
+npm ci --prefix tools
+$env:Path = "$PWD\tools\node_modules\bun\bin;$env:Path"
+cd kaynak
+bun install --frozen-lockfile --filter './packages/cli'
+cd ..
+.\derle.cmd
+```
+
+Kısa bir klasör yolu kullanın; uzun yollarda Windows dosya adı sınırına takılabilir. Çıktı: `paket\kurum-ajan.exe`.
+
+**Java desteği:** En kolayı, sürüm zip'indeki `java-destegi` klasörünü `paket\` içine kopyalamaktır. Kendiniz hazırlamak için aşağıdaki
+iki dosyayı `tools\java\cikan\jdtls` ve `tools\java\cikan\jre` klasörlerine açın, `test\tohum.ts` ile standart Maven eklentilerini indirip
+`paket\java-destegi\maven-eklentileri` klasörüne koyun, sonra `node tools\java\hazirla.cjs` çalıştırın.
+
+| Dosya | SHA-256 |
+| --- | --- |
+| [jdt-language-server-1.64.0-202612071418.tar.gz](https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz) | `3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd` |
+| [OpenJDK25U-jre_x64_windows_hotspot_25.0.5.1_2.zip](https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jre_x64_windows_hotspot_25.0.5.1_2.zip) | `3260a1b9899f30ac80d737daafc053042c525249f52d066101fbf81d78d73f25` |
+
+## Testler
+
+Önce derleyin. Edge gerekir; Java testleri için `paket\java-destegi` ve yerel Maven deposunda Selenide ile Cucumber da gerekir
+(`test\ornek-java` içinde bir kez `mvn test-compile`).
+
+```powershell
+node test\e2e.cjs paket\kurum-ajan.exe
+node test\e2e2.cjs
+node test\dayanikli.cjs
+node test\e2e-java.cjs
+bun run test\ide-java.ts
+bun run test\dosya.ts
+```
+
+## Lisans
+
+MIT; bkz. [LICENSE](LICENSE). Bu proje OpenCode ekibi tarafından yapılmamıştır ve onlarla bağlantısı yoktur. Monaco ve xterm.js bildirimleri
+[paket/UCUNCU-TARAF-LISANSLARI.txt](paket/UCUNCU-TARAF-LISANSLARI.txt) dosyasındadır. Zip'teki Eclipse JDT Language Server (EPL 2.0),
+Eclipse Temurin JRE (GPL v2, Classpath Exception) ve Maven eklentilerinin lisansları `java-destegi\LISANSLAR.txt` dosyasındadır.

@@ -8,6 +8,10 @@ export const handler = Effect.fn("cli.web-ui.handler")(function* (options?: {
   readonly assets?: AssetMap
   readonly brotli?: BrotliMap
   readonly immutable?: boolean
+  readonly kurum?: (
+    request: HttpServerRequest.HttpServerRequest,
+    url: URL,
+  ) => Effect.Effect<HttpServerResponse.HttpServerResponse>
 }) {
   const fileSystem = yield* FileSystem.FileSystem
   const assets = options?.assets
@@ -22,6 +26,7 @@ export const handler = Effect.fn("cli.web-ui.handler")(function* (options?: {
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest
       const url = URL.parse(request.url, "http://localhost")
+      if (url && options?.kurum && url.pathname.startsWith("/api/kurum/")) return yield* options.kurum(request, url)
       // Serve the web shell before API authentication so a signed-out browser gets the app's sign-in screen.
       if (
         !url ||
@@ -178,7 +183,7 @@ function isRouteNotFound(error: unknown) {
 // default-src 'self' and are blocked. On password-protected servers media elements cannot carry the Authorization
 // header, so video and audio load through the authenticated API into blob: URLs and need media-src blob:.
 function csp(hash = "") {
-  return `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${hash ? ` 'sha256-${hash}'` : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src * data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self' blob:`
+  return `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'${hash ? ` 'sha256-${hash}'` : ""}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'self' blob:`
 }
 
 function cspForHtml(body: string) {

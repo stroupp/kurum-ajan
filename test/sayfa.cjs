@@ -1,0 +1,8 @@
+// Test web uygulaması: Shadow DOM, iframe, select, dialog, parola alanı ve dış istek.
+const http=require("http");const html=`<!doctype html><html lang="tr"><title>Test Uygulaması</title><body><h1>Müşteri İşlemleri</h1>
+<img src="https://example.com/izleme.png"><label>Ad <input id="ad" data-test-id="musteri-ad"></label><label>Şube <select id="sube"><option>Ankara</option><option>İzmir</option></select></label>
+<label>Parola <input type="password" id="p"></label><button onclick="document.getElementById('s').textContent='Merhaba '+document.getElementById('ad').value+' / '+document.getElementById('sube').value;console.log('kaydedildi')">Kaydet</button>
+<button onclick="if(confirm('Emin misiniz?'))document.getElementById('s').textContent='Silindi'">Sil</button><p id="s"></p><dis-kabuk data-test-id="kabuk"></dis-kabuk><iframe src="/ic" name="cerceve"></iframe>
+<script>class Ic extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML='<button data-test-id="onay-dugme">Gölge Düğmesi</button><span></span>';r.querySelector('button').onclick=()=>r.querySelector('span').textContent='Gölgeye tıklandı'}}customElements.define('ic-dugme',Ic);
+class Dis extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<ic-dugme id="onay"></ic-dugme>'}}customElements.define('dis-kabuk',Dis);fetch('https://api.openai.com/v1/x').catch(e=>console.log('dis istek basarisiz'))</script></body></html>`;
+http.createServer((q,r)=>{r.setHeader("content-type","text/html; charset=utf-8");r.end(q.url==="/ic"?"<button>Çerçeve Düğmesi</button>":html)}).listen(9101,"127.0.0.1",()=>console.log("sayfa 9101"));

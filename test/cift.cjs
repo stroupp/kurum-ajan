@@ -1,0 +1,12 @@
+// Çift tıklama yolu: argümansız açılış, tek kullanımlık giriş kodu; ayrıca yönetici kilidi.
+const {spawn}=require("child_process"),fs=require("fs"),path=require("path");const T=__dirname,B="http://127.0.0.1:4620";const pf=path.join(T,"sahte-pf"),acilan=path.join(pf,"Microsoft/Edge/Application/acilan.txt");fs.rmSync(acilan,{force:true});
+const env={...process.env};for(const k of Object.keys(env))if(/^(programfiles\(x86\)|localappdata|programfiles)$/i.test(k))delete env[k];
+const s=spawn(path.join(T,"temiz/kurum-ajan.exe"),[],{env:{...env,ProgramFiles:pf,"ProgramFiles(x86)":pf,LOCALAPPDATA:pf,KURUM_PORT:"4620",KURUM_VERI:path.join(T,"veri-cift")}});let o="";s.stdout.on("data",x=>o+=x);s.stderr.on("data",x=>o+=x);
+const sl=m=>new Promise(r=>setTimeout(r,m));const ok=(n,c,x="")=>{console.log(c?"  ✓":"  ✗ HATA",n,c?"":x);if(!c)process.exitCode=1};
+const yon="C:\\ProgramData\\kurum-ajan";const vardi=fs.existsSync(yon);
+(async()=>{for(let i=0;i<80&&!fs.existsSync(acilan);i++)await sl(200);await sl(300);const a=fs.readFileSync(acilan,"utf8");const kod=/#kod=([\w-]+)/.exec(a)?.[1];ok("tarayıcı uygulama penceresi olarak açıldı",a.startsWith("--app=http://127.0.0.1:4620/#kod="),a);
+ const g=()=>fetch(B+"/api/kurum/giris",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kod})});let r=await g();const t=(await r.json()).token;ok("kod ile giriş",r.status===200&&!!t);ok("kod ikinci kez geçersiz",(await g()).status===401);ok("parola ekrana yazılmadı",!o.includes(Buffer.from(t,"base64").toString().split(":")[1]),o);
+ const h={authorization:"Basic "+t,"content-type":"application/json"};ok("oturum çalışıyor",(await fetch(B+"/api/info",{headers:h})).status===200);
+ const html=await fetch(B+"/");ok("arayüz gömülü geliyor, dışa bağlantı CSP ile kapalı",(await html.text()).includes("Kurum Ajan")&&html.headers.get("content-security-policy").includes("connect-src 'self';"),html.headers.get("content-security-policy"));
+ if(!vardi){fs.mkdirSync(yon);fs.writeFileSync(yon+"\\izinli-adresler.json",'{"adresler":[],"llmKilitli":true}');try{r=await fetch(B+"/api/kurum/llm",{method:"PUT",headers:h,body:JSON.stringify({id:"a",baseURL:"http://127.0.0.1:9001/v1",model:"m",context:9000,output:500})});ok("yönetici kilidi LLM eklemeyi engeller",r.status===403)}finally{fs.rmSync(yon,{recursive:true})}}
+ s.kill();console.log(o.trim())})().catch(e=>{console.log(e,o);s.kill();process.exitCode=1});
