@@ -1,0 +1,28 @@
+{
+  "name": "kurum-ajan",
+  "displayName": "Kurum Ajan",
+  "description": "Kurum içi LLM ile çalışan kodlama ajanı. OpenCode 2.6.6 uyarlaması; dış sunucuya bağlanmaz.",
+  "version": "2.6.603",
+  "publisher": "stroupp",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/stroupp/kurum-ajan.git" },
+  "engines": { "vscode": "^1.101.0" },
+  "categories": ["AI", "Chat"],
+  "main": "./extension.js",
+  "activationEvents": ["onWebviewPanel:kurumAjan"],
+  "extensionKind": ["ui"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false, "description": "Ajan proje dosyalarını okur ve onayınızla komut çalıştırır." } },
+  "contributes": {
+    "commands": [
+      { "command": "kurumAjan.ac", "title": "Kurum Ajan: Aç" },
+      { "command": "kurumAjan.yenidenBaslat", "title": "Kurum Ajan: Yeniden başlat" },
+      { "command": "kurumAjan.gunluk", "title": "Kurum Ajan: Günlüğü göster" }
+    ],
+    "viewsContainers": { "activitybar": [{ "id": "kurumAjan", "title": "Kurum Ajan", "icon": "cubuk.svg" }] },
+    "views": { "kurumAjan": [{ "id": "kurumAjan.giris", "name": "Kurum Ajan" }] },
+    "viewsWelcome": [
+      { "view": "kurumAjan.giris", "contents": "Kurum içi LLM ile çalışan kodlama ajanı.\n[Kurum Ajan'ı aç](command:kurumAjan.ac)\n[Günlüğü göster](command:kurumAjan.gunluk)" }
+    ],
+    "keybindings": [{ "command": "kurumAjan.ac", "key": "ctrl+alt+k" }]
+  }
+}

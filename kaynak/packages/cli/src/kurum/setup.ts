@@ -129,7 +129,12 @@ async function search(): Promise<Outcome> {
   const { default: bundled } = (await import("@opencode/core/ripgrep/bundled")) as {
     default: { readonly path: string; readonly sha256: string } | undefined
   }
-  if (!bundled) return { durum: "uyari", ayrinti: "Geliştirme sürümü: ripgrep pakete gömülü değil" }
+  if (!bundled) {
+    const shipped = process.env.OPENCODE_RIPGREP_PATH
+    return shipped && fs.existsSync(shipped)
+      ? { durum: "tamam", ayrinti: "VS Code'un arama aracı kullanılıyor" }
+      : { durum: "uyari", ayrinti: "Arama aracı (ripgrep) bulunamadı; dosya araması çalışmayabilir" }
+  }
   const { VERSION } = await import("@opencode/core/ripgrep/release")
   const target = path.join(Global.Path.bin, "ripgrep", `${VERSION}-${bundled.sha256.slice(0, 16)}`, process.platform === "win32" ? "rg.exe" : "rg")
   let yapildi = false
@@ -192,6 +197,7 @@ async function desktop(): Promise<Outcome> {
 
 async function java(): Promise<Outcome> {
   if (!Settings.get().java) return { durum: "tamam", ayrinti: "Kapalı" }
+  if (!Java.supportFolder() && process.env.KURUM_KASA === "vscode") return { durum: "tamam", ayrinti: "Bu sürümde yok; VS Code'un kendi Java eklentisini kullanın" }
   if (!Java.supportFolder())
     return { durum: "uyari", ayrinti: "java-destegi klasörü yok", cozum: "Zip'teki java-destegi klasörünü kurum-ajan.exe'nin yanına koyun. Java yazmıyorsanız gerekmez." }
   try {

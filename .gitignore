@@ -23,3 +23,5 @@ node_modules/
 /test/sahte-pf/
 /test/Taşınabilir*/
 /test/**/target/
+/eklenti/sunucu/
+/eklenti/*.vsix

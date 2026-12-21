@@ -380,6 +380,9 @@ export function handler(options: { readonly password: string }) {
                 adimlar: Setup.last(),
               })
             }
+            case "POST kod":
+              // VS Code eklentisi arayüzü bu tek kullanımlık kodla açar.
+              return reply({ kod: issueCode() })
             case "PUT llm":
               await save(body as unknown as Llm)
               return reply({ ok: true })

@@ -8,7 +8,8 @@ import path from "node:path"
  */
 function portable(app: string) {
   if (process.env.KURUM_VERI) return path.resolve(process.env.KURUM_VERI)
-  const compiled = !/^(bun|node)(\.exe)?$/i.test(path.basename(process.execPath))
+  // Node'da çalıştıran program (VS Code gibi) bizim değildir; onun klasörüne yazılmaz.
+  const compiled = typeof Bun !== "undefined" && !/^bun(\.exe)?$/i.test(path.basename(process.execPath))
   if (compiled) {
     const beside = path.join(path.dirname(process.execPath), "veri")
     try {

@@ -237,3 +237,6 @@ mark{background:#f2c46d;color:#172022;border-radius:2px}
 .sorun:hover{background:var(--vurgu-acik)}
 .sorun small{display:block;color:var(--soluk)}
 dialog .kart{margin-bottom:10px}
+dialog.soru{width:min(440px,92vw)}
+dialog.soru form{display:grid;gap:14px}
+dialog.soru p{margin:0;overflow-wrap:anywhere}

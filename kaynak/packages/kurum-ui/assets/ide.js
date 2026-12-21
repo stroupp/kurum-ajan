@@ -1,5 +1,5 @@
 // IDE bölümü: dosya ağacı, sekmeli düzenleyici, arama, Git ve hızlı açma. Terminal ayrı dosyadadır.
-import { $, api, bildir, d, dene, el, konum } from "./ortak.js"
+import { $, api, bildir, d, dene, el, konum, metinSor, onay } from "./ortak.js"
 import { sohbeteEkle } from "./girdi.js"
 
 const q = (nesne) => new URLSearchParams(nesne).toString()
@@ -235,7 +235,10 @@ function etkinlestir(s) {
 function kapat(s, zorla = false) {
   const f = dosyalar.get(s.yol)
   const son = sekmeler.filter((x) => x.yol === s.yol).length === 1
-  if (son && !zorla && kirli(f) && !confirm(`${ad(s.yol)} kaydedilmedi. Değişiklikler kaybolsun mu?`)) return false
+  if (son && !zorla && kirli(f)) {
+    onay(`${ad(s.yol)} kaydedilmedi. Değişiklikler kaybolsun mu?`, "Kaydetmeden kapat").then((evet) => evet && sekmeler.includes(s) && kapat(s, true))
+    return false
+  }
   const i = sekmeler.indexOf(s)
   sekmeler.splice(i, 1)
   if (etkin === s) {
@@ -403,7 +406,7 @@ export async function projeDegisti() {
   kuruluyor = false
 }
 /** Klasör değişmeden önce sorulur. */
-export const cikabilir = () => kirliler().length === 0 || confirm(`Kaydedilmemiş ${kirliler().length} dosya var. Değişiklikler kaybolsun mu?`)
+export const cikabilir = async () => kirliler().length === 0 || onay(`Kaydedilmemiş ${kirliler().length} dosya var. Değişiklikler kaybolsun mu?`)
 addEventListener("beforeunload", (e) => kirliler().length && e.preventDefault())
 
 // ---- dosya ağacı ----
@@ -497,7 +500,7 @@ function menuAc(x, y, o) {
 }
 
 const yeni = dene(async (kl, klasor) => {
-  const isim = prompt(klasor ? "Klasör adı" : "Dosya adı", "")?.trim()
+  const isim = (await metinSor(klasor ? "Klasör adı" : "Dosya adı"))?.trim()
   if (!isim) return
   const yol = [kl, isim.replace(/\\/g, "/")].filter(Boolean).join("/")
   if (klasor) await api("POST", "/api/kurum/dosya", { klasor: d.klasor, islem: "klasor", yol })
@@ -507,7 +510,7 @@ const yeni = dene(async (kl, klasor) => {
   if (!klasor) ac(yol)
 })
 const yenidenAdlandir = dene(async (yol) => {
-  const isim = prompt("Yeni ad", ad(yol))?.trim()
+  const isim = (await metinSor("Yeni ad", ad(yol)))?.trim()
   if (!isim || isim === ad(yol)) return
   const ilgili = sekmeler.filter((s) => s.yol === yol || s.yol.startsWith(`${yol}/`))
   if (ilgili.some((s) => kirli(dosyalar.get(s.yol)))) throw new Error("Önce açık dosyayı kaydedin.")
@@ -519,7 +522,7 @@ const yenidenAdlandir = dene(async (yol) => {
   for (const y of acilacak) await ac(y)
 })
 const sil = dene(async (yol) => {
-  if (!confirm(`${yol} silinsin mi? Uygulamanın veri\\cop klasörüne taşınır.`)) return
+  if (!(await onay(`${yol} silinsin mi? Uygulamanın veri\\cop klasörüne taşınır.`, "Sil"))) return
   await api("POST", "/api/kurum/dosya", { klasor: d.klasor, islem: "sil", yol })
   for (const s of sekmeler.filter((x) => x.yol === yol || x.yol.startsWith(`${yol}/`))) kapat(s, true)
   await yenile()
@@ -603,14 +606,14 @@ function gitCiz() {
       el("input", { type: "checkbox", checked: !disarida.has(g.dosya), "aria-label": `${g.dosya} commit'e girsin`, onchange: (e) => (e.target.checked ? disarida.delete(g.dosya) : disarida.add(g.dosya)) }),
       el("button", { class: "ad", title: g.dosya, onclick: () => (g.durum === "silindi" ? bildir("Dosya silinmiş; geri getirmek için ↶ düğmesine basın.") : ac(g.dosya, undefined, { fark: true })) }, ad(g.dosya), el("small", {}, ` ${ust(g.dosya)}`)),
       el("button", { class: "simge", title: "Son commit'teki haline döndür", "aria-label": `${g.dosya} dosyasını geri döndür`, onclick: dene(async () => {
-        if (!confirm(`${g.dosya} son commit'teki haline dönsün mü? Şimdiki hali veri\\cop klasörüne yedeklenir.`)) return
+        if (!(await onay(`${g.dosya} son commit'teki haline dönsün mü? Şimdiki hali veri\\cop klasörüne yedeklenir.`))) return
         await api("POST", "/api/kurum/geridondur", { klasor: d.klasor, yol: g.dosya })
         await yenile()
       }) }, "↶"),
       el("b", { class: g.durum, title: HARFAD[g.durum] }, HARF[g.durum]))))
 }
 const commitEt = dene(async () => {
-  if (kirliler().length && !confirm("Kaydedilmemiş dosyalar var; commit yalnızca kaydedilmiş hali içerir. Devam edilsin mi?")) return
+  if (kirliler().length && !(await onay("Kaydedilmemiş dosyalar var; commit yalnızca kaydedilmiş hali içerir. Devam edilsin mi?"))) return
   const secilen = git.dosyalar.map((g) => g.dosya).filter((x) => !disarida.has(x))
   const { commit } = await api("POST", "/api/kurum/commit", { klasor: d.klasor, dosyalar: secilen, mesaj: $("#commitMesaj").value })
   $("#commitMesaj").value = ""

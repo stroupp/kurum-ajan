@@ -1,4 +1,4 @@
-import { $, api, bildir, d, dene, el, giris, girisVar, konum, markdown, seciliModel } from "./ortak.js"
+import { $, api, bildir, d, dene, el, giris, girisVar, konum, markdown, metinSor, onay, seciliModel } from "./ortak.js"
 import { ayarAc, bagla, durumYukle } from "./ayar.js"
 import { ac, cikabilir, hepsiniKaydet, kirliler, kur, panelAc, projeDegisti } from "./ide.js"
 import { javaBirak, javaKur } from "./java.js"
@@ -492,7 +492,7 @@ async function ozetle() {
 }
 async function adDegistir() {
   if (!d.secili) return
-  const ad = prompt("Sohbetin adı", d.oturumlar.find((o) => o.id === d.secili)?.title ?? "")?.trim()
+  const ad = (await metinSor("Sohbetin adı", d.oturumlar.find((o) => o.id === d.secili)?.title ?? ""))?.trim()
   if (!ad) return
   await api("PATCH", `/api/session/${d.secili}`, { title: ad })
   await oturumlariYukle()
@@ -537,7 +537,7 @@ const gonder = dene(async () => {
     $("#girdi").value = ""
     return yeniSohbet()
   }
-  if (kirliler().length && confirm(`Kaydedilmemiş ${kirliler().length} dosya var. Ajan yalnızca kaydedilmiş hali görür. Kaydedip göndereyim mi?`) && !(await hepsiniKaydet())) return
+  if (kirliler().length && (await onay(`Kaydedilmemiş ${kirliler().length} dosya var. Ajan yalnızca kaydedilmiş hali görür. Kaydedip göndereyim mi?`)) && !(await hepsiniKaydet())) return
   const istek = coz(metin)
   if (istek.komut === "ozetle") {
     d.taslak = ""
@@ -569,7 +569,7 @@ const durdur = dene(async () => {
   tazele()
 })
 async function oturumSil() {
-  if (!confirm("Bu sohbet kalıcı olarak silinsin mi? Dosya değişiklikleri geri alınmaz.")) return
+  if (!(await onay("Bu sohbet kalıcı olarak silinsin mi? Dosya değişiklikleri geri alınmaz.", "Sil"))) return
   await api("DELETE", `/api/session/${d.secili}`)
   d.oturumlar = d.oturumlar.filter((o) => o.id !== d.secili)
   yeniSohbet()
@@ -594,7 +594,7 @@ const klasorAc = dene(async (yol = d.klasor) => {
     v = await api("GET", "/api/kurum/klasor")
   }
   const sec = dene(async () => {
-    if (v.path !== d.klasor && !cikabilir()) return
+    if (v.path !== d.klasor && !(await cikabilir())) return
     const farkli = v.path !== d.klasor
     if (farkli) {
       terminalBirak()

@@ -24,6 +24,21 @@ function rawTextPlugin(modelsSnapshot?: string): Plugin {
   }
 }
 
+/** Kurum sürümü: Edge uzantısının dosyaları (js, json, html) metin olarak gömülür; Vite'ın kendi işleyicileri devreye girmez. */
+function kurumTextPlugin(): Plugin {
+  const prefix = "\0kurum-metin:"
+  return {
+    name: "kurum:text",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (importer && /\/kurum-uzanti\/[^/]+$/.test(source)) return `${prefix}${path.resolve(path.dirname(importer), source)}.mjs`
+    },
+    async load(id) {
+      if (id.startsWith(prefix)) return `export default ${JSON.stringify(await readFile(id.slice(prefix.length, -4), "utf8"))}`
+    },
+  }
+}
+
 /** The web UI archive's SEA asset key. The prelude leaves it in place, and the server reads it from SEA memory. */
 export const appArchiveAsset = "app-archive.bin"
 
@@ -236,12 +251,12 @@ if (__ocIsSea()) {
 }
 process.env.OPENCODE_NODE_ASSETS_DIR = __ocAssetRoot
 process.env.OTUI_ASSET_ROOT = __ocAssetRoot
-process.env.OPENCODE_NODE_PTY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.nodePtyEntryAsset)})
-process.env.OPENCODE_PARCEL_WATCHER_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.parcelWatcherAsset)})
+process.env.OPENCODE_NODE_PTY_PATH ??= __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.nodePtyEntryAsset)})
+process.env.OPENCODE_PARCEL_WATCHER_PATH ??= __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.parcelWatcherAsset)})
 process.env.OPENCODE_PHOTON_WASM_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(photonWasmAsset)})
 process.env.FFF_BINARY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffAsset)})
 process.env.OPENCODE_FFF_FFI_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.fffFfiAsset)})
-process.env.OPENCODE_RIPGREP_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.ripgrepAsset)})
+process.env.OPENCODE_RIPGREP_PATH ??= __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.ripgrepAsset)})
 if (__ocPersistentPty && !process.env.OPENCODE_PTY_BIN) process.env.OPENCODE_PTY_BIN = __ocPath.join(__ocAssetRoot, __ocPersistentPty)
 try {
   globalThis.__OPENCODE_FFF_FFI = require(process.env.OPENCODE_FFF_FFI_PATH)
@@ -264,6 +279,7 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
     root: dir,
     plugins: [
       appAssetsPlugin(),
+      kurumTextPlugin(),
       rawTextPlugin(input.modelsSnapshot),
       runtimeRequirePlugin(),
       fffNodePlugin(),
@@ -295,6 +311,7 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
       emptyOutDir: false,
       minify: true,
       rollupOptions: {
+        external: ["bun:ffi"],
         output: output("opencode.mjs", nodePrelude(input)),
       },
     },

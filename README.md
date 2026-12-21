@@ -10,7 +10,18 @@ The interface and documentation are in Turkish.*
 
 ## İndirme
 
-[Sürümler](../../releases/latest) sayfasındaki `KurumAjan-tasinabilir.zip` dosyasını bir klasöre açın ve `kurum-ajan.exe`'yi çalıştırın.
+İki biçimi vardır; ikisi de aynı ajan ve aynı arayüzdür.
+
+| | VS Code eklentisi | Taşınabilir program |
+| --- | --- | --- |
+| Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/latest/download/KurumAjan-tasinabilir.zip) (216 MB) |
+| İçinde `.exe` | Yok; VS Code'un kendi bileşenlerini kullanır | Var, imzasız |
+| Java hata işaretleme | VS Code'un Java eklentisiyle | Dahil |
+
+**Eklenti:** VS Code'da **Extensions → … → Install from VSIX…** Güvenlik incelemesi için notlar: [eklenti/README.md](eklenti/README.md).
+Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın.
+
+**Taşınabilir program:** Zip'i bir klasöre açın ve `kurum-ajan.exe`'yi çalıştırın.
 Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata çözümleri: [paket/OKUBENI.md](paket/OKUBENI.md).
 
 `.exe` imzasızdır; SmartScreen veya AppLocker engelleyebilir.
@@ -40,6 +51,7 @@ Testler sahte bir LLM sunucusuyla yapılır. Kendi modelinizle denemeden önce u
 | Klasör | İçerik |
 | --- | --- |
 | `kaynak/` | OpenCode kaynağı ve değişiklikler. Eklenen kod `packages/*/src/kurum`, `packages/kurum-ui` ve `packages/kurum-uzanti` altındadır. |
+| `eklenti/` | VS Code eklentisi. `eklenti\paketle.cmd` sunucuyu tek JavaScript dosyasına derler ve `.vsix` üretir. |
 | `paket/` | Zip'e giren belgeler; derlenen `.exe` de buraya yazılır. |
 | `tools/` | Bun, düzenleyici paketleme ve Java desteği hazırlama betikleri. |
 | `test/` | Uçtan uca testler ve sahte LLM sunucusu. |
@@ -86,7 +98,11 @@ node test\dayanikli.cjs
 node test\e2e-java.cjs
 bun run test\ide-java.ts
 bun run test\dosya.ts
+node test\kopru.cjs
+node test\ajan-yetenek.cjs
 ```
+
+Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın.
 
 ## Lisans
 

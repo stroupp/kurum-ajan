@@ -1,5 +1,5 @@
 // Ayarlar sayfası: modeller, izinler, araçlar, bağlantılar, kurallar, denetim ve sistem durumu.
-import { $, api, bildir, d, dene, el, konum } from "./ortak.js"
+import { $, api, bildir, d, dene, el, konum, onay } from "./ortak.js"
 
 let donus = () => {}
 let degisti = async () => {}
@@ -140,7 +140,7 @@ function modeller(duzenlenen) {
       }) }, "Varsayılan yap"),
       el("button", { onclick: () => ciz(m) }, "Düzenle"),
       el("button", { class: "tehlike", onclick: dene(async () => {
-        if (!confirm(`${m.modelName} silinsin mi?`)) return
+        if (!(await onay(`${m.modelName} silinsin mi?`, "Sil"))) return
         await api("DELETE", "/api/kurum/llm", { id: m.id, model: m.model })
         await ayarAc()
       }) }, "Sil"),
@@ -274,7 +274,7 @@ async function mcp(duzenlenen) {
       el("button", { onclick: kaydet({ ...m, disabled: !m.disabled }, m.disabled ? "Açıldı." : "Kapatıldı.") }, m.disabled ? "Aç" : "Kapat"),
       el("button", { onclick: () => ciz(m) }, "Düzenle"),
       el("button", { class: "tehlike", onclick: dene(async () => {
-        if (!confirm(`${m.name} silinsin mi?`)) return
+        if (!(await onay(`${m.name} silinsin mi?`, "Sil"))) return
         await api("DELETE", "/api/kurum/mcp", { name: m.name })
         await api("POST", "/api/location/reload")
         await ayarAc("mcp")

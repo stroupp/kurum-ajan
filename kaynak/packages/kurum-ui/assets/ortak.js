@@ -91,6 +91,25 @@ export const seciliModel = () => {
   return liste.find((m) => `${m.id}/${m.model}` === d.model) ?? liste.find((m) => m.default) ?? liste[0]
 }
 
+// ---- soru pencereleri ----
+// Tarayıcının confirm/prompt kutuları VS Code sekmesinde açılmaz; ikisi de sayfanın kendi penceresiyle sorulur.
+const sor = (metin, girdi, tamam) => new Promise((coz) => {
+  const kutu = el("dialog", { class: "soru" })
+  let sonuc = null
+  const form = el("form", { method: "dialog", onsubmit: () => { sonuc = girdi ? girdi.value : true } },
+    el("p", {}, metin), girdi ?? null,
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => kutu.close() }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, tamam)))
+  kutu.append(form)
+  kutu.addEventListener("close", () => { kutu.remove(); coz(sonuc) })
+  document.body.append(kutu)
+  kutu.showModal()
+  ;(girdi ?? form.querySelector("button.ana")).focus()
+  girdi?.select()
+})
+export const onay = async (metin, tamam = "Evet") => (await sor(metin, null, tamam)) === true
+/** Vazgeçilirse null döner. */
+export const metinSor = (metin, deger = "") => sor(metin, el("input", { value: deger, "aria-label": metin }), "Tamam")
+
 // ---- güvenli, küçük markdown: önce kaçış, sonra biçim ----
 function satirIci(s) {
   const kodlar = []
