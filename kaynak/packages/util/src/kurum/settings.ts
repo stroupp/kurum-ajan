@@ -19,6 +19,12 @@ export interface Values {
   readonly edge: "ayri" | "uzanti"
   /** Windows masaüstü uygulamalarının kontrolü. */
   readonly masaustu: boolean
+  /** Görsel kip: pencerenin görüntüsü `goz` modeline gönderilir. */
+  readonly gorsel: boolean
+  /** Görsel okuyabilen model: "sağlayıcı/model". */
+  readonly goz: string
+  /** Göz modelinin koordinat biçimi; göz testi belirler. */
+  readonly gozOlcek: "bin" | "piksel"
   /** Ajanın komutları dış ağ kilidinin vekil sunucusundan geçsin. */
   readonly komutAgi: boolean
   /** Araç çağrılarını `veri/denetim` altına yaz. */
@@ -39,6 +45,9 @@ export const defaults: Values = {
   tarayici: true,
   edge: "ayri",
   masaustu: false,
+  gorsel: false,
+  goz: "",
+  gozOlcek: "bin",
   komutAgi: true,
   denetim: true,
   hafiza: true,
@@ -96,7 +105,7 @@ export function managed(): Managed {
   }
 }
 
-const SWITCHES = ["tarayici", "masaustu", "komutAgi", "denetim", "hafiza", "java", "javaCevrimdisi"] as const
+const SWITCHES = ["tarayici", "masaustu", "gorsel", "komutAgi", "denetim", "hafiza", "java", "javaCevrimdisi"] as const
 export type Switch = (typeof SWITCHES)[number]
 export const isLimit = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 32
 export const isSwitch = (value: unknown): value is Switch => SWITCHES.includes(value as Switch)
@@ -120,6 +129,9 @@ export function get(): Values {
     tarayici: flag("tarayici"),
     edge: value.edge === "uzanti" && !policy.kapali.includes("uzanti") ? "uzanti" : "ayri",
     masaustu: flag("masaustu"),
+    gorsel: flag("gorsel"),
+    goz: typeof value.goz === "string" ? value.goz : "",
+    gozOlcek: value.gozOlcek === "piksel" ? "piksel" : "bin",
     komutAgi: flag("komutAgi"),
     denetim: flag("denetim"),
     hafiza: flag("hafiza"),

@@ -10,7 +10,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { Global } from "@opencode/util/global"
 import { writeExtension } from "./extension"
-import { config as defaultConfig, files as defaultFiles, migratePermissions } from "./defaults"
+import { config as defaultConfig, enforceMode, files as defaultFiles, migratePermissions } from "./defaults"
 
 /**
  * Kurulum adımları. Her adım "denetle, eksikse tamamla" biçimindedir: tamam olan atlanır, yarım kalan bitirilir,
@@ -103,7 +103,7 @@ export function defaults(): Outcome {
       }
     }
     const next: Record<string, unknown> = { ...defaultConfig, ...current }
-    next.permissions = migratePermissions(current.permissions)
+    next.permissions = enforceMode(migratePermissions(current.permissions), Settings.managed().kapali)
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       fs.copyFileSync(file, `${file}.onceki`)
       Settings.writeAtomic(file, JSON.stringify(next, null, 2) + "\n")

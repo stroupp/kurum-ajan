@@ -128,12 +128,35 @@ Ajan iç web uygulamalarını açar, tıklar, form doldurur ve test seçicisi ç
 
 ## Masaüstü kontrolü (computer use)
 
-Varsayılan olarak kapalıdır; Ayarlar → Araçlar bölümünden açılır. Ekran görüntüsüne değil, Windows'un erişilebilirlik
-bilgisine bakar; bu yüzden görsel okuyamayan modelle de çalışır. Erişilebilirlik bilgisi vermeyen uygulamalarda (bazı terminal
-emülatörleri, eski Java arayüzleri, Citrix) çalışmaz.
+Varsayılan olarak kapalıdır; Ayarlar → Araçlar bölümünden açılır. Önce Windows'un erişilebilirlik bilgisine bakar; bu yüzden
+görsel okuyamayan modelle de çalışır.
+
+**Görsel kip:** Erişilebilirlik bilgisi vermeyen uygulamalar (Citrix, eski Java arayüzleri) içindir. Ekranı görsel okuyabilen ikinci
+bir model ("göz") görür, kararı asıl modeliniz verir.
+
+1. Modeller sayfasından görsel okuyabilen bir model ekleyin (örneğin bir Qwen3.6 modeli) ve **Görsel girdi**'yi açın.
+2. Araçlar → **Masaüstü kontrolü** → **Görsel kip**'i açın, **Göz modeli**'ni seçin.
+3. **Gözü test et**'e basın. ✕ çıkarsa model ekran kullanmak için yeterince isabetli değildir.
+
+Tıklamadan önce noktaya yakından ikinci kez bakılır; öğe doğrulanamazsa tıklanmaz. Üstü başka bir pencereyle kapalı pencerenin
+görüntüsü alınmaz. Görüntü sohbette de gösterilir ve göz modelinin sunucusuna gider: ekranda müşteri verisi varsa o da gider.
 
 Tarayıcı, terminal, parola yöneticisi, sistem ayarları ve uygulamanın kendi onay penceresi kapalıdır. Parola alanına
-yazılmaz. Gönder, Sil, Onayla, Öde gibi düğmeler her seferinde sorulur.
+yazılmaz. Gönder, Sil, Onayla, Öde gibi düğmeler "Hiç sorma" dışındaki düzeylerde her seferinde sorulur.
+
+## İzin düzeyleri
+
+Ayarlar → İzinler:
+
+| Düzey | Dosya | Komut | Edge, masaüstü, proje dışı |
+| --- | --- | --- | --- |
+| Her değişiklikte sor | sorar | sorar | sorar |
+| Dosyaları düzenlesin, komutları sorsun | sormaz | sorar | sorar |
+| Kendi başına çalışsın | sormaz | sormaz | sorar |
+| Hiç sorma | sormaz | sormaz | sormaz |
+
+**Hiç sorma** kritik düğmelerde de beklemez; yaptığı işlem geri alınamayabilir. Yalnızca test ortamında kullanın. `git push` ve `curl` gibi
+dışa aktarım komutları, dış adresler ve parola alanları bu düzeyde de yasaktır.
 
 ## Dışarıya ne gider?
 
@@ -164,7 +187,8 @@ ayarlarını ayrıca kontrol edin.
 
 - `adresler`: özel ağa çözülmese de izin verilecek ana makineler.
 - `llmKilitli`: kullanıcıların arayüzden LLM eklemesini ve değiştirmesini engeller.
-- `kapali` / `zorunlu`: `tarayici`, `masaustu`, `uzanti`, `komutAgi`, `denetim`, `hafiza` özelliklerini sabitler.
+- `kapali` / `zorunlu`: `tarayici`, `masaustu`, `gorsel`, `uzanti`, `komutAgi`, `denetim`, `hafiza` özelliklerini sabitler. `kapali` içine
+  `hicsorma` yazılırsa "Hiç sorma" düzeyi seçilemez.
 - `ad`: arayüzde görünen ad.
 
 Bu klasöre yazma yetkisini yalnızca yöneticilere verin; Windows varsayılan olarak herkesin yeni klasör açmasına izin verir.

@@ -11,7 +11,9 @@ const safeCommands = [
   "java -version", "mvn -v", "mvn -version", "node -v",
 ]
 
-export type Mode = "sor" | "duzenle" | "otomatik"
+/** "hic": hiçbir işlemde sorulmaz; kritik düğmeler ve proje dışı klasörler dahil. Yasaklar (deny) yine geçerlidir. */
+export type Mode = "sor" | "duzenle" | "otomatik" | "hic"
+export const MODES: readonly Mode[] = ["sor", "duzenle", "otomatik", "hic"]
 type Rule = { readonly action: string; readonly resource: string; readonly effect: "allow" | "ask" | "deny" }
 
 const rule = (action: string, resource: string, effect: Rule["effect"]): Rule => ({ action, resource, effect })
@@ -29,6 +31,8 @@ const control: readonly Rule[] = [
 
 /** Sıra önemlidir: son eşleşen kural kazanır, bu yüzden yasaklar en sondadır. */
 export function permissions(mode: Mode): Rule[] {
+  if (mode === "hic")
+    return [...permissions("otomatik").map((item) => (item.effect === "ask" ? { ...item, effect: "allow" as const } : item)), rule("read", "*.env.*", "allow")]
   return [
     rule("edit", "*", mode === "sor" ? "ask" : "allow"),
     rule("shell", "*", mode === "otomatik" ? "allow" : "ask"),
@@ -52,9 +56,13 @@ export function modeOf(rules: unknown): Mode {
   if (!Array.isArray(rules)) return "sor"
   const effect = (action: string) =>
     rules.find((item) => item?.action === action && item?.resource === "*")?.effect as string | undefined
-  if (effect("shell") === "allow") return "otomatik"
+  if (effect("shell") === "allow") return effect("desktop_critical") === "allow" && effect("external_directory") === "allow" ? "hic" : "otomatik"
   return effect("edit") === "allow" ? "duzenle" : "sor"
 }
+
+/** Yönetici "hicsorma"yı kapattıysa o mod seçilemez; önceden açılmışsa kritik işlemlerin yine sorulduğu düzeye iner. */
+export const modeAllowed = (mode: Mode, kapali: readonly string[]) => mode !== "hic" || !kapali.includes("hicsorma")
+export const enforceMode = (rules: unknown, kapali: readonly string[]) => (modeAllowed(modeOf(rules), kapali) ? rules : permissions("otomatik"))
 
 /** Eski sürümün kurallarına yeni araçların izinlerini ekler; kullanıcının kendi kurallarını ve sırasını korur. */
 export function migratePermissions(rules: unknown): unknown {

@@ -240,3 +240,4 @@ dialog .kart{margin-bottom:10px}
 dialog.soru{width:min(440px,92vw)}
 dialog.soru form{display:grid;gap:14px}
 dialog.soru p{margin:0;overflow-wrap:anywhere}
+.izin+.aciklama{margin-top:14px}

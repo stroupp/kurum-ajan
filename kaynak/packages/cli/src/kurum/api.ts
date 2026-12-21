@@ -1,6 +1,7 @@
 export * as Kurum from "./api"
 
 import { EdgeBridge } from "@opencode/core/kurum/edge-bridge"
+import { Eye } from "@opencode/core/kurum/eye"
 import { Java } from "@opencode/core/kurum/java"
 import { Audit } from "@opencode/util/kurum/audit"
 import { Browsers } from "@opencode/util/kurum/browsers"
@@ -17,7 +18,7 @@ import os from "node:os"
 import path from "node:path"
 import { ServerAuth } from "@opencode/server/auth"
 import { Redacted } from "effect"
-import { modeOf, permissions, template, type Mode } from "./defaults"
+import { MODES, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
 import { extensionFolder } from "./extension"
 import { ProjectFiles } from "./files"
 import { probe } from "./probe"
@@ -375,6 +376,7 @@ export function handler(options: { readonly password: string }) {
                 ad: managed.ad ?? "Kurum Ajan",
                 ayar: Settings.get(),
                 java: Java.supportFolder() !== undefined,
+                eklenti: process.env.KURUM_KASA === "vscode",
                 kapali: managed.kapali,
                 zorunlu: managed.zorunlu,
                 adimlar: Setup.last(),
@@ -398,7 +400,8 @@ export function handler(options: { readonly password: string }) {
               return reply({ ok: true })
             }
             case "PUT izin": {
-              if (!["sor", "duzenle", "otomatik"].includes(String(body.mode))) throw new Refused("Geçersiz izin düzeyi.")
+              if (!MODES.includes(body.mode as Mode)) throw new Refused("Geçersiz izin düzeyi.")
+              if (!modeAllowed(body.mode as Mode, Egress.managed().kapali)) throw new Refused("Hiç sorma modunu yöneticiniz kapattı.", 403)
               const config = readConfig()
               config.permissions = permissions(body.mode as Mode)
               writeConfig(config)
@@ -432,7 +435,10 @@ export function handler(options: { readonly password: string }) {
                   patch.edge = value
                 } else if (name === "son") patch.son = { ...Settings.get().son, ...record(value) }
                 else if (name === "kancalar") patch.kancalar = value
-                else if (name === "esZamanli") {
+                else if (name === "goz") {
+                  if (typeof value !== "string" || (value && !list(readConfig()).some((item) => item.images && `${item.id}/${item.model}` === value))) throw new Refused("Göz modeli, \"Görsel girdi\" açık olarak eklenmiş bir model olmalı.")
+                  patch.goz = value
+                } else if (name === "esZamanli") {
                   if (!Settings.isLimit(value)) throw new Refused("Eş zamanlı istek sayısı 1 ile 32 arasında olmalı.")
                   patch.esZamanli = value
                 }
@@ -445,6 +451,28 @@ export function handler(options: { readonly password: string }) {
               if (patch.edge === "ayri") EdgeBridge.stop()
               if (!("son" in patch)) void Setup.check()
               return reply({ ok: true })
+            }
+            case "POST goz": {
+              // Arayüz, yerlerini bildiği düğmelerin resmini çizer; model bulabiliyor mu ve hangi koordinat biçimini kullanıyor?
+              const key = Settings.get().goz
+              const image = { png: String(body.png ?? "").replace(/^data:image\/png;base64,/, ""), width: Number(body.genislik), height: Number(body.yukseklik) }
+              const targets = (Array.isArray(body.hedefler) ? body.hedefler : []).slice(0, 4).map(record)
+              if (!key || !image.png || !targets.length) throw new Refused("Önce göz modelini seçin.")
+              const results: { ad: string; tamam: boolean; ayrinti: string }[] = []
+              for (const scale of ["bin", "piksel"] as const) {
+                results.length = 0
+                for (const target of targets) {
+                  const spot = await Eye.locate(image, String(target.ad), key, scale)
+                  const [dx, dy] = spot ? [spot.x * image.width - Number(target.x), spot.y * image.height - Number(target.y)] : [Infinity, Infinity]
+                  const near = Math.abs(dx) <= Number(target.w) / 2 && Math.abs(dy) <= Number(target.h) / 2
+                  results.push({ ad: String(target.ad), tamam: near, ayrinti: near ? "buldu" : spot ? `${Math.round(Math.hypot(dx, dy))} piksel şaştı` : "bulamadı" })
+                }
+                if (results.every((item) => item.tamam)) {
+                  Settings.update({ gozOlcek: scale })
+                  return reply({ tamam: true, sonuclar: results })
+                }
+              }
+              return reply({ tamam: false, sonuclar: results })
             }
             case "GET uzanti":
               return reply({ kod: await EdgeBridge.code(), bagli: EdgeBridge.connected(), klasor: extensionFolder(), kimlik: EdgeBridge.EXTENSION_ID })

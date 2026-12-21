@@ -32,7 +32,8 @@ Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata 
 - **Ajan:** dosya okuma ve düzenleme, komut çalıştırma, planlama, alt ajanlar, kalıcı hafıza, komutlar, beceriler ve onay kuralları.
 - **IDE:** dosya ağacı, düzenleyici, arama, Git, terminal ve değişiklik görünümü.
 - **Java:** tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Ajan düzenlediği dosyanın derleme hatalarını hemen görür.
-- **Edge ve masaüstü kontrolü:** ekran görüntüsüyle değil erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır.
+- **Edge ve masaüstü kontrolü:** erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır. İsteğe bağlı görsel kip, ekranı
+  ikinci bir kurum içi modelle görür.
 - **Sunucu kurallarına uyar:** eş zamanlı istek sınırı vardır; 429 gelince 1, 3, sonra 10'ar dakika bekler ve işi kendisi sürdürür.
 - **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
 
@@ -100,6 +101,9 @@ bun run test\ide-java.ts
 bun run test\dosya.ts
 node test\kopru.cjs
 node test\ajan-yetenek.cjs
+node test\gorus.cjs
+node test\hicsorma.cjs
+bun run test\izin.ts
 ```
 
 Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın.

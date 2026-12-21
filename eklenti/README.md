@@ -10,10 +10,14 @@ Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ajanı. OpenCode 2.6.6'
 
 - **Program içermez.** `.exe`, `.dll`, `.node` yoktur; bütün kod JavaScript'tir. Sunucu, VS Code'un kendi sürecinde (`Code.exe`, Node kipi)
   ve yalnızca `127.0.0.1` üzerinde, her açılışta değişen parolayla çalışır.
-- **Ne yapabilir?** Açık projedeki dosyaları okur; kullanıcının onayıyla dosya değiştirir ve kullanıcının yetkisiyle komut çalıştırır.
+- **Ne yapabilir?** Açık projedeki dosyaları okur; varsayılan olarak kullanıcının onayıyla dosya değiştirir ve kullanıcının yetkisiyle komut çalıştırır.
 - **Edge ve masaüstü kontrolü** ayrı araçlardır. Edge kontrolü DevTools bağlantısını, masaüstü kontrolü (varsayılan kapalı) PowerShell üzerinden
   Windows erişilebilirlik arayüzünü kullanır. Yönetici ikisini de kapatabilir: `C:\ProgramData\kurum-ajan\izinli-adresler.json` içine
   `{"kapali": ["masaustu", "tarayici", "uzanti"]}`.
+- **Görsel kip** (varsayılan kapalı) izin verilen uygulama penceresinin görüntüsünü kullanıcının seçtiği kurum içi modele gönderir. Tarayıcı,
+  terminal ve parola yöneticisi pencereleri kapsam dışıdır. Kapatmak için `kapali` listesine `gorsel` ekleyin.
+- **"Hiç sorma" izin düzeyi** (varsayılan kapalı) bütün onayları kaldırır; dışa aktarım yasakları ve ağ kilidi sürer. Kapatmak için `kapali`
+  listesine `hicsorma` ekleyin.
 - **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM ve MCP adreslerine. Telemetri, güncelleme denetimi ve dış model
   listesi yoktur. Ajanın çalıştırdığı bir program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
 - **Anahtar** VS Code'un gizli kasasında saklanır. Sohbetler, okunan dosya parçaları ve denetim kaydı VS Code'un bu eklentiye ayırdığı veri

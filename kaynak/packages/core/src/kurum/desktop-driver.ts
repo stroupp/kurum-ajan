@@ -4,14 +4,17 @@ import { spawn, type ChildProcess } from "node:child_process"
 import { createInterface } from "node:readline"
 
 /**
- * Windows masaüstü uygulamalarını UI Automation ile yönetir: ekran görüntüsüne değil, uygulamanın öğe ağacına bakar.
+ * Windows masaüstü uygulamalarını UI Automation ile yönetir: önce uygulamanın öğe ağacına bakar. Öğe ağacı yetmezse
+ * izin verilen pencerenin görüntüsünü alır ve verilen noktaya tıklar; görüntüyü `eye.ts` yorumlar.
  * İşi uzun ömürlü bir PowerShell süreci yapar; istek ve yanıtlar satır başına bir JSON'dur.
  */
 
 /** Dokunulmayan programlar ve nedeni. Kendi onay penceresi de buradadır: ajan kendi isteğini onaylayamaz. */
 const BLOCKED: Record<string, string> = {
   "kurum-ajan": "ajanın kendi penceresi",
-  msedge: "tarayıcı (browser aracını kullan)", msedgewebview2: "tarayıcı",
+  msedge: "tarayıcı (browser aracını kullan)", msedgewebview2: "tarayıcı", chrome: "tarayıcı", firefox: "tarayıcı", brave: "tarayıcı", opera: "tarayıcı",
+  // VS Code'da hem terminal hem de eklenti olarak çalışırken ajanın kendi onay düğmesi vardır.
+  Code: "terminal ve ajanın kendi penceresi", "Code - Insiders": "terminal ve ajanın kendi penceresi", VSCodium: "terminal ve ajanın kendi penceresi",
   cmd: "terminal (shell aracını kullan)", powershell: "terminal", pwsh: "terminal", conhost: "terminal",
   WindowsTerminal: "terminal", OpenConsole: "terminal", mintty: "terminal", wsl: "terminal", putty: "terminal", MobaXterm: "terminal",
   KeePass: "parola yöneticisi", KeePassXC: "parola yöneticisi", "1Password": "parola yöneticisi", Bitwarden: "parola yöneticisi",
@@ -30,6 +33,15 @@ $stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $utf8
 $stdout = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), $utf8)
 $stdout.AutoFlush = $true
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders, System.Windows.Forms, System.Drawing
+# Fare ve ekran olceklemesi icin Windows Forms'un kendi ic cagrilari kullanilir; C# derlenmez.
+$bind = [Reflection.BindingFlags]'NonPublic,Public,Static,Instance'
+$forms = [System.Windows.Forms.Form].Assembly
+$unsafe = $forms.GetType('System.Windows.Forms.UnsafeNativeMethods')
+# UI Automation gercek piksel verir; surec de gercek pikselle calismali, yoksa olcekli ekranda yanlis yere tiklanir.
+try { [void]$forms.GetType('System.Windows.Forms.SafeNativeMethods').GetMethod('SetProcessDpiAwarenessContext', $bind).Invoke($null, @([int]-4)) } catch {}
+$inputType = $forms.GetType('System.Windows.Forms.NativeMethods+INPUT')
+$unionType = $forms.GetType('System.Windows.Forms.NativeMethods+INPUTUNION')
+$mouseType = $forms.GetType('System.Windows.Forms.NativeMethods+MOUSEINPUT')
 # Eski Win32 denetimlerinin (dugme, metin kutusu) turunu ve desenlerini bu saglayici verir.
 # Ilk cagri PowerShell icinde .NET'in bilinen bir hatasiyla duser ama varsayilan yuklemeyi kapatir; ikincisi kaydeder.
 $providers = ([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'UIAutomationClientsideProviders' }).GetName()
@@ -135,6 +147,106 @@ function Click($ref) {
   $p = Pattern $el 'Expand'; if ($p) { if ($p.Current.ExpandCollapseState -eq 'Expanded') { $p.Collapse() } else { $p.Expand() }; return 'expand' }
   throw 'Bu oge dogrudan tiklanamiyor. Icindeki bir ogeyi dene ya da focus ve press ile klavyeden ilerle.'
 }
+function TopWindow($el) {
+  $raw = [System.Windows.Automation.TreeWalker]::RawViewWalker
+  while ($el) { $up = $raw.GetParent($el); if (-not $up -or $up -eq $A::RootElement) { return $el }; $el = $up }
+}
+function Area($handle) {
+  $el = FromHandle $handle
+  $r = [System.Drawing.Rectangle]::Round((New-Object System.Drawing.RectangleF ([single]$el.Current.BoundingRectangle.X), ([single]$el.Current.BoundingRectangle.Y), ([single]$el.Current.BoundingRectangle.Width), ([single]$el.Current.BoundingRectangle.Height)))
+  $r = [System.Drawing.Rectangle]::Intersect($r, [System.Windows.Forms.SystemInformation]::VirtualScreen)
+  if ($r.Width -lt 20 -or $r.Height -lt 20) { throw 'Pencere ekranda gorunmuyor.' }
+  $r
+}
+# Noktadaki oge gercekten hedef pencerenin mi? Ustune binen baska bir pencereye tiklanmaz ve goruntusu alinmaz.
+function At($handle, $x, $y) {
+  $el = $A::FromPoint((New-Object System.Windows.Point $x, $y))
+  $top = TopWindow $el
+  $target = FromHandle $handle
+  if ($top.Current.ProcessId -ne $target.Current.ProcessId) { return $null }
+  # Ayni programin ayri, basligi olan penceresi de baska pencere sayilir; acilir listeler basliksizdir.
+  if ($top.Current.NativeWindowHandle -ne $target.Current.NativeWindowHandle -and $top.Current.Name -and $top.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) { return $null }
+  $el
+}
+function Capture($handle, $mark) {
+  Focus $handle; Start-Sleep -Milliseconds 350
+  $r = Area $handle
+  foreach ($fx in 0.12, 0.5, 0.88) { foreach ($fy in 0.12, 0.5, 0.88) {
+    if (-not (At $handle ($r.X + $r.Width * $fx) ($r.Y + $r.Height * $fy))) { throw 'Pencerenin ustunde baska bir pencere var; goruntu alinmadi. Kullanicidan hedef pencereyi one getirmesini iste.' }
+  } }
+  $scale = [Math]::Min(1.0, 1600.0 / [Math]::Max($r.Width, $r.Height))
+  $full = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+  $g = [System.Drawing.Graphics]::FromImage($full)
+  $g.CopyFromScreen($r.X, $r.Y, 0, 0, $full.Size)
+  if ($mark) { $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Red), 4; $g.DrawEllipse($pen, [int]($mark.x - $r.X - 22), [int]($mark.y - $r.Y - 22), 44, 44); $pen.Dispose() }
+  $g.Dispose()
+  $w = [int][Math]::Max(1, $r.Width * $scale); $h = [int][Math]::Max(1, $r.Height * $scale)
+  $image = New-Object System.Drawing.Bitmap $full, $w, $h
+  $full.Dispose()
+  Encode $image @{ x = $r.X; y = $r.Y; width = $r.Width; height = $r.Height }
+}
+function Encode($image, $rect) {
+  $stream = New-Object System.IO.MemoryStream
+  $image.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+  $size = @{ width = $image.Width; height = $image.Height }
+  $image.Dispose()
+  @{ png = [Convert]::ToBase64String($stream.ToArray()); width = $size.width; height = $size.height; area = $rect }
+}
+# Tiklanacak noktanin yakin cekimi; ortasinda kirmizi arti vardir.
+function Zoom($handle, $x, $y) {
+  $s = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $r = [System.Drawing.Rectangle]::Intersect((New-Object System.Drawing.Rectangle ([int]$x - 190), ([int]$y - 90), 380, 180), $s)
+  $image = New-Object System.Drawing.Bitmap ($r.Width * 2), ($r.Height * 2)
+  $part = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+  $g = [System.Drawing.Graphics]::FromImage($part); $g.CopyFromScreen($r.X, $r.Y, 0, 0, $part.Size); $g.Dispose()
+  $g = [System.Drawing.Graphics]::FromImage($image); $g.DrawImage($part, 0, 0, $image.Width, $image.Height)
+  $cx = ([int]$x - $r.X) * 2; $cy = ([int]$y - $r.Y) * 2
+  $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::Red), 2
+  $g.DrawLine($pen, $cx - 14, $cy, $cx + 14, $cy); $g.DrawLine($pen, $cx, $cy - 14, $cx, $cy + 14)
+  $pen.Dispose(); $g.Dispose(); $part.Dispose()
+  Encode $image @{ x = $r.X; y = $r.Y; width = $r.Width; height = $r.Height }
+}
+function PointInfo($handle, $x, $y) {
+  $el = At $handle $x $y
+  if (-not $el) { throw 'O noktada baska bir pencere var; tiklanmadi.' }
+  $c = $el.Current
+  @{ name = [string]$c.Name; type = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); password = [bool]$c.IsPassword }
+}
+function Mouse($flags, $data) {
+  $m = [Activator]::CreateInstance($mouseType); $mouseType.GetField('dwFlags', $bind).SetValue($m, [int]$flags); $mouseType.GetField('mouseData', $bind).SetValue($m, [int]$data)
+  $u = [Activator]::CreateInstance($unionType); $unionType.GetField('mi', $bind).SetValue($u, $m)
+  $i = [Activator]::CreateInstance($inputType); $inputType.GetField('type', $bind).SetValue($i, 0); $inputType.GetField('inputUnion', $bind).SetValue($i, $u)
+  $list = [Array]::CreateInstance($inputType, 1); $list.SetValue($i, 0)
+  $size = [System.Runtime.InteropServices.Marshal]::SizeOf([type]$inputType)
+  if ($unsafe.GetMethod('SendInput', $bind).Invoke($null, @([uint32]1, $list, $size)) -ne 1) { throw 'Windows fare hareketini kabul etmedi (yonetici yetkili pencere olabilir).' }
+}
+function MoveTo($x, $y) { [void]$unsafe.GetMethod('SetCursorPos', $bind).Invoke($null, @([int]$x, [int]$y)); Start-Sleep -Milliseconds 90 }
+function ClickAt($handle, $x, $y, $double) {
+  Focus $handle; Start-Sleep -Milliseconds 200
+  $info = PointInfo $handle $x $y
+  MoveTo $x $y
+  foreach ($n in 1..$(if ($double) { 2 } else { 1 })) { Mouse 2 0; Mouse 4 0; Start-Sleep -Milliseconds 60 }
+  $info
+}
+function Wheel($handle, $amount) {
+  Focus $handle; Start-Sleep -Milliseconds 150
+  $r = Area $handle
+  $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
+  if (-not (At $handle $x $y)) { throw 'Pencerenin ustunde baska bir pencere var.' }
+  MoveTo $x $y
+  Mouse 2048 $amount
+}
+# Odaktaki alana yazar: once odagin hedef pencerede oldugu ve parola alani olmadigi denetlenir.
+function TypeHere($handle, $text, $append) {
+  $el = FromHandle $handle
+  Guard $el
+  if (-not $append) { [System.Windows.Forms.SendKeys]::SendWait('^a') }
+  [System.Windows.Forms.SendKeys]::SendWait((Keys $text))
+}
+function Keys($text) {
+  $keys = $text -replace '([+^%~(){}\[\]])', '{$1}'
+  $keys.Replace([string][char]13, '').Replace([string][char]10, '{ENTER}')
+}
 function Guard($el) {
   $f = $A::FocusedElement
   if (-not $f -or $f.Current.ProcessId -ne $el.Current.ProcessId) { throw 'Klavye odagi hedef pencerede degil; yazma yapilmadi.' }
@@ -152,9 +264,7 @@ function TypeText($ref, $text, $append) {
   }
   $el.SetFocus(); Start-Sleep -Milliseconds 120; Guard $el
   if (-not $append) { [System.Windows.Forms.SendKeys]::SendWait('^a') }
-  $keys = $text -replace '([+^%~(){}\[\]])', '{$1}'
-  $keys = $keys.Replace([string][char]13, '').Replace([string][char]10, '{ENTER}')
-  [System.Windows.Forms.SendKeys]::SendWait($keys)
+  [System.Windows.Forms.SendKeys]::SendWait((Keys $text))
   'keys'
 }
 function Press($handle, $keys) {
@@ -172,6 +282,12 @@ while ($null -ne ($line = $stdin.ReadLine())) {
     $r = switch ($q.op) {
       'windows' { @{ windows = (Windows) } }
       'snapshot' { Snapshot $q.handle $q.filter $q.limit }
+      'capture' { Capture $q.handle $q.mark }
+      'zoom' { Zoom $q.handle $q.x $q.y }
+      'point' { PointInfo $q.handle $q.x $q.y }
+      'clickAt' { ClickAt $q.handle $q.x $q.y $q.double }
+      'wheel' { Wheel $q.handle $q.amount; @{ ok = $true } }
+      'typeHere' { TypeHere $q.handle $q.text $q.append; @{ ok = $true } }
       'info' { Info $q.ref }
       'focus' { Focus $q.handle; @{ ok = $true } }
       'click' { @{ how = (Click $q.ref) } }
@@ -206,6 +322,18 @@ export function toSendKeys(combination: string): string {
   const key = SPECIAL[last] ?? (/^f([1-9]|1[0-2])$/.test(last) ? `{${last.toUpperCase()}}` : /^[\p{L}\p{N}]$/u.test(last) ? last : undefined)
   if (key === undefined) throw new Error(`Desteklenmeyen tuş: ${combination}`)
   return prefix + key
+}
+
+export interface Shot {
+  readonly png: string
+  readonly width: number
+  readonly height: number
+  /** Görüntünün ekrandaki yeri, gerçek piksel. */
+  readonly area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+}
+export interface Point {
+  readonly x: number
+  readonly y: number
 }
 
 export interface Window {
@@ -316,6 +444,12 @@ class Driver {
   type = (ref: string, text: string, append: boolean) => this.send("type", { ref, text, append })
   focus = (window: Window) => this.send("focus", { handle: window.handle })
   press = async (window: Window, combination: string) => this.send("press", { handle: window.handle, keys: toSendKeys(combination) })
+  capture = (window: Window, mark?: Point): Promise<Shot> => this.send("capture", { handle: window.handle, mark })
+  zoom = (window: Window, point: Point): Promise<Shot> => this.send("zoom", { handle: window.handle, ...point })
+  point = (window: Window, point: Point): Promise<{ name: string; type: string; password: boolean }> => this.send("point", { handle: window.handle, ...point })
+  clickAt = (window: Window, point: Point, double: boolean) => this.send("clickAt", { handle: window.handle, ...point, double })
+  wheel = (window: Window, amount: number) => this.send("wheel", { handle: window.handle, amount })
+  typeHere = (window: Window, text: string, append: boolean) => this.send("typeHere", { handle: window.handle, text, append })
 }
 
 let driver: Driver | undefined

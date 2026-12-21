@@ -157,7 +157,8 @@ function modeller(duzenlenen) {
 // ---- izinler ----
 function izinler() {
   const secim = (deger, ad, not) => el("label", { class: "secim" },
-    el("input", { type: "radio", name: "izin", checked: d.durum.mode === deger, onchange: dene(async () => {
+    el("input", { type: "radio", name: "izin", checked: d.durum.mode === deger, disabled: deger === "hic" && d.durum.kapali.includes("hicsorma"), onchange: dene(async () => {
+      if (deger === "hic" && !(await onay("Ajan bundan sonra hiçbir işlemde sizi beklemez: dosya değiştirme ve silme, komutlar, Edge, masaüstü, \"Gönder\" ve \"Onayla\" gibi düğmeler dahil. Yaptığı işlem geri alınamayabilir. Açılsın mı?", "Hiç sormasın"))) return ayarAc()
       await api("PUT", "/api/kurum/izin", { mode: deger })
       await durumYukle()
       bildir("İzin düzeyi değişti.")
@@ -168,8 +169,9 @@ function izinler() {
     el("div", { class: "izin" },
       secim("sor", "Her değişiklikte sor", "Dosya değiştirmeden ve komut çalıştırmadan önce onay ister."),
       secim("duzenle", "Dosyaları düzenlesin, komutları sorsun", "Proje içindeki dosyaları onaysız değiştirir."),
-      secim("otomatik", "Kendi başına çalışsın", "Komutları da onaysız çalıştırır. Yalnızca yalıtılmış ortamda kullanın.")),
-    el("p", { class: "aciklama" }, "Edge ve masaüstü kontrolü her düzeyde ayrıca sorulur. Gönder, Sil, Onayla, Öde gibi düğmeler için “hep izin ver” sunulmaz."),
+      secim("otomatik", "Kendi başına çalışsın", "Komutları da onaysız çalıştırır. Edge, masaüstü ve proje dışındaki klasörler için yine sorar."),
+      secim("hic", "Hiç sorma", "Hiçbir işlemde onay istemez; Gönder, Sil, Onayla gibi düğmeler dahil. Yalnızca test ortamında kullanın." + (d.durum.kapali.includes("hicsorma") ? " Yöneticiniz kapattı." : ""))),
+    el("p", { class: "aciklama" }, "“Hiç sorma” dışındaki düzeylerde Edge ve masaüstü ayrıca sorulur; Gönder, Sil, Onayla, Öde gibi düğmeler için “hep izin ver” sunulmaz. Dışa aktarım yasakları, ağ kilidi ve parola alanı koruması her düzeyde geçerlidir."),
   ].flat()
 }
 
@@ -215,10 +217,59 @@ async function edgeBolumu() {
   return kutu
 }
 
+/** Yerleri bilinen düğmelerin resmi: göz modeli bunları doğru noktada bulursa ekranı da kullanabilir. */
+function gozResmi() {
+  const [w, h] = [1200, 750]
+  const tuval = el("canvas", { width: w, height: h })
+  const c = tuval.getContext("2d")
+  c.fillStyle = "#f4f6f6"; c.fillRect(0, 0, w, h)
+  c.fillStyle = "#0f5c63"; c.fillRect(0, 0, w, 56)
+  c.font = "600 22px sans-serif"; c.fillStyle = "#fff"; c.fillText("Deneme ekranı", 24, 36)
+  const kaydir = () => Math.round(Math.random() * 80)
+  const hedefler = [["Müşteri Ara", 90 + kaydir(), 130 + kaydir()], ["Raporu Kaydet", 820 + kaydir(), 330 + kaydir()], ["Vazgeç", 300 + kaydir(), 600 + kaydir()]].map(([ad, x, y]) => {
+    c.font = "20px sans-serif"
+    const en = Math.round(c.measureText(ad).width) + 44
+    c.fillStyle = "#fff"; c.strokeStyle = "#8a9a9c"; c.fillRect(x, y, en, 46); c.strokeRect(x, y, en, 46)
+    c.fillStyle = "#172022"; c.fillText(ad, x + 22, y + 30)
+    return { ad: `"${ad}" button`, x: x + en / 2, y: y + 23, w: en, h: 46 }
+  })
+  return { png: tuval.toDataURL("image/png"), genislik: w, yukseklik: h, hedefler }
+}
+
+function gorselBolumu() {
+  const s = d.durum
+  if (!s.ayar.masaustu) return null
+  const gorenler = s.llm.filter((m) => m.images)
+  const sonuc = el("p", { role: "status" })
+  const test = el("button", { type: "button", onclick: dene(async () => {
+    test.disabled = true
+    sonuc.className = "dusunce"
+    sonuc.textContent = "Deneniyor; bir dakikayı bulabilir…"
+    try {
+      const c = await api("POST", "/api/kurum/goz", gozResmi())
+      sonuc.className = c.tamam ? "tamam" : "yok"
+      sonuc.textContent = c.tamam ? "✓ Göz modeli üç düğmeyi de doğru yerde buldu." : `✕ Bu model ekran kullanmak için yeterince isabetli değil: ${c.sonuclar.map((x) => `${x.ad.replace(/ button$/, "")} ${x.ayrinti}`).join(", ")}.`
+    } catch (hata) {
+      sonuc.className = "yok"
+      sonuc.textContent = hata.message
+    }
+    test.disabled = false
+  }) }, "Gözü test et")
+  return el("div", { class: "izin girinti" },
+    anahtar("gorsel", "Görsel kip", "Öğe bilgisi vermeyen uygulamalarda (Citrix, bazı eski ekranlar) pencerenin görüntüsünü göz modeline gönderir. Görüntüde ne varsa kurumunuzun o model sunucusuna gider."),
+    s.ayar.gorsel ? el("div", { class: "kart sakin" },
+      gorenler.length
+        ? [el("label", {}, "Göz modeli ", el("select", { "aria-label": "Göz modeli", onchange: (e) => ayarla({ goz: e.target.value })() },
+            el("option", { value: "", selected: !s.ayar.goz }, "Seçin"), gorenler.map((m) => el("option", { value: `${m.id}/${m.model}`, selected: s.ayar.goz === `${m.id}/${m.model}` }, m.modelName)))),
+          s.ayar.goz ? el("div", { class: "dugmeler" }, test) : null, sonuc]
+        : el("p", {}, "Önce Modeller sayfasından görsel okuyabilen bir model ekleyin (örneğin bir Qwen3.6 modeli) ve “Görsel girdi”yi açın. Asıl modeliniz değişmez.")) : null,
+  )
+}
+
 const s_java = () => d.durum.java
   ? [anahtar("java", "Java kod zekâsı", "Tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Bir Java dosyası açılınca başlar; yaklaşık 1 GB bellek kullanır. Ajan da düzenlediği dosyanın derleme hatalarını görür."),
       d.durum.ayar.java ? el("div", { class: "girinti" }, anahtar("javaCevrimdisi", "Maven çevrimdışı çalışsın", "Yalnızca bilgisayardaki .m2 deposu kullanılır. Kapatırsanız eksik kitaplıklar settings.xml'deki iç depodan indirilir; dış adresler yine engellenir.")) : null]
-  : el("p", { class: "aciklama" }, "Java kod zekâsı için java-destegi klasörü kurum-ajan.exe'nin yanında olmalı.")
+  : el("p", { class: "aciklama" }, d.durum.eklenti ? "Java tamamlama ve hata işaretleme için VS Code'un kendi Java eklentisini kullanabilirsiniz." : "Java kod zekâsı için java-destegi klasörü kurum-ajan.exe'nin yanında olmalı.")
 
 async function araclar() {
   return [
@@ -227,6 +278,7 @@ async function araclar() {
       anahtar("tarayici", "Edge kontrolü", "İç web uygulamalarını açar, tıklar, form doldurur, konsol ve ağ kayıtlarını okur."),
       await edgeBolumu(),
       anahtar("masaustu", "Masaüstü kontrolü (computer use)", "Windows uygulamalarında öğe ağacını okuyup tıklar ve yazar. Tarayıcı, terminal, parola yöneticisi ve bu uygulamanın kendi penceresi kapalıdır."),
+      gorselBolumu(),
       s_java(),
       anahtar("hafiza", "Kalıcı hafıza", "Düzeltmelerinizi ve proje bilgilerini sonraki sohbetlerde hatırlar."),
       anahtar("komutAgi", "Komutların ağını kilitle", "curl, git, npm, pip gibi vekil ayarına uyan araçlar yalnızca iç ağa çıkabilir. Kesin güvence için güvenlik duvarı yine gerekir."),
