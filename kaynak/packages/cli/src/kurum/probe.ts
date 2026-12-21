@@ -60,7 +60,7 @@ async function stream(response: Response): Promise<Delta> {
 }
 
 /** Ajanın gerçekten kullandığı yolu dener: akış, araç çağrısı ve araç sonucundan sonra devam etme. */
-export async function probe(input: { baseURL: string; model: string; key?: string; headers: Record<string, string> }) {
+export async function probe(input: { baseURL: string; model: string; key?: string; headers: Record<string, string>; output?: number; body?: object }) {
   const steps: Step[] = []
   const found: { models: string[]; context?: number; reasoning: boolean } = { models: [], reasoning: false }
   const headers = {
@@ -78,14 +78,24 @@ export async function probe(input: { baseURL: string; model: string; key?: strin
       return done(true, await work())
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      return done(false, /timed? ?out|abort/i.test(message) ? "Süre doldu, sunucu yanıt vermedi." : message)
+      return done(false, /timed? ?out|abort/i.test(message) ? "Süre doldu, sunucu yanıtı bitirmedi. Düşünme düzeyini düşürüp yeniden deneyin." : message)
     }
   }
   const fail = async (response: Response) => {
-    const text = (await response.text()).slice(0, 300)
+    const raw = await response.text()
+    const text = (() => {
+      try {
+        const value = JSON.parse(raw)
+        return String(value.error?.message ?? value.message ?? raw)
+      } catch {
+        return raw
+      }
+    })().slice(0, 300)
     const hint =
       response.status === 401 || response.status === 403
         ? "Anahtar kabul edilmedi. "
+        : response.status === 429
+          ? "Bu bir ayar hatası değil; o saatten sonra yeniden test edin. "
         : response.status === 404
           ? "Adres veya model adı bulunamadı; adresin sonu genellikle /v1 olur. "
           : ""
@@ -99,14 +109,18 @@ export async function probe(input: { baseURL: string; model: string; key?: strin
         model: input.model,
         messages,
         stream: true,
-        max_tokens: 1024,
+        // Düşünme de bu sınırdan yer; dar sınır, çalışan bir modeli araç çağıramıyor gibi gösterir.
+        max_tokens: Math.min(input.output || 16_384, 16_384),
+        ...input.body,
         ...(tools ? { tools: [TOOL], tool_choice: "auto" } : {}),
       }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(180_000),
     })
     if (!response.ok) await fail(response)
     const result = await stream(response)
     if (result.reasoning) found.reasoning = true
+    if (result.finish === "length" && result.calls.length === 0)
+      throw new Error("Model yanıta geçemeden çıktı sınırına takıldı. “En fazla çıktı” değerini yükseltin veya düşünme düzeyini düşürün.")
     return result
   }
 

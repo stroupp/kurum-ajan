@@ -187,15 +187,18 @@ yol geçişi, zayıf kriptografi, loglara yazılan kişisel veri. Her bulguda sa
 - Öğe ağacı boşsa uygulama erişilebilirlik bilgisi vermiyordur; bunu söyle, kör tıklama deneme.`),
 }
 
-/** LLM ekranının hazır şablonu. Sınırlar temkinlidir; bağlantı testi sunucunun bildirdiği değeri önerir. */
+/**
+ * LLM ekranının hazır şablonu. Bağlantı testi sunucunun bildirdiği bağlamı önerir. GLM-5.3 her zaman düşünür ve düzey
+ * verilmezse en yükseğini kullanır; düşünme de çıktı sınırından yer, bu yüzden sınır geniştir.
+ */
 export const template = {
   id: "kurum-glm",
   name: "Banka içi GLM",
-  model: "glm-5.3",
+  model: "nvidia/GLM-5.3-NVFP4",
   modelName: "GLM 5.3",
-  context: 131072,
-  output: 16384,
+  context: 262144,
+  output: 65536,
   tools: true,
   images: false,
-  reasoning: false,
+  thinking: "high",
 }

@@ -36,7 +36,8 @@ export interface Llm {
   readonly output: number
   readonly tools: boolean
   readonly images: boolean
-  readonly reasoning: boolean
+  /** "": sunucunun varsayılanı. "off": düşünmesi kapatılabilen modellerde kapalı. */
+  readonly thinking?: "" | "off" | "low" | "high" | "max"
   readonly temperature?: number | null
   readonly headers?: Record<string, string>
   /** undefined: değişmesin, "": silinsin. */
@@ -178,7 +179,7 @@ function list(config: Json) {
         output: Number(limit.output ?? template.output),
         tools: capabilities.tools !== false,
         images: Array.isArray(capabilities.input) && capabilities.input.includes("image"),
-        reasoning: record(capabilities.reasoning).supported === true,
+        thinking: thinkingOf(record(model.body)),
         temperature: (record(model.body).temperature as number | undefined) ?? null,
         headers: record(provider.headers),
         hasKey: Keys.has(id),
@@ -186,6 +187,19 @@ function list(config: Json) {
       }
     })
   })
+}
+
+/** vLLM ve SGLang bu alanı sohbet şablonuna aktarır; şablonun tanımadığı değer yok sayılır. */
+export const thinkingBody = (thinking: unknown) =>
+  thinking === "off"
+    ? { chat_template_kwargs: { enable_thinking: false } }
+    : thinking === "low" || thinking === "high" || thinking === "max"
+      ? { chat_template_kwargs: { reasoning_effort: thinking } }
+      : {}
+
+const thinkingOf = (body: Json) => {
+  const kwargs = record(body.chat_template_kwargs)
+  return kwargs.enable_thinking === false ? "off" : String(kwargs.reasoning_effort ?? "")
 }
 
 const integer = (value: unknown, label: string, min: number) => {
@@ -241,9 +255,10 @@ async function save(input: Llm) {
           tools: input.tools !== false,
           input: input.images ? ["text", "image"] : ["text"],
           output: ["text"],
-          reasoning: input.reasoning ? { supported: true, toggle: true } : { supported: false },
+          // Düzey aşağıdaki body ile gider; OpenCode'un kendi aç/kapa seçenekleri GLM-5.3'e uymaz.
+          reasoning: { supported: false },
         },
-        ...(temperature === undefined || temperature === null ? {} : { body: { temperature } }),
+        body: { ...(temperature === undefined || temperature === null ? {} : { temperature }), ...thinkingBody(input.thinking) },
       },
     },
   }
@@ -397,7 +412,7 @@ export function handler(options: { readonly password: string }) {
                     ? await Keys.get(saved.id)
                     : undefined
               return reply(
-                await probe({ baseURL, model: String(body.model ?? ""), key, headers: record(body.headers) as Record<string, string> }),
+                await probe({ baseURL, model: String(body.model ?? ""), key, headers: record(body.headers) as Record<string, string>, output: Number(body.output) || undefined, body: thinkingBody(body.thinking) }),
               )
             }
             case "POST denetle":
@@ -414,6 +429,10 @@ export function handler(options: { readonly password: string }) {
                   patch.edge = value
                 } else if (name === "son") patch.son = { ...Settings.get().son, ...record(value) }
                 else if (name === "kancalar") patch.kancalar = value
+                else if (name === "esZamanli") {
+                  if (!Settings.isLimit(value)) throw new Refused("Eş zamanlı istek sayısı 1 ile 32 arasında olmalı.")
+                  patch.esZamanli = value
+                }
                 else throw new Refused(`Bilinmeyen ayar: ${name}`)
               }
               Settings.update(patch)

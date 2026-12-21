@@ -22,6 +22,7 @@ Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata 
 - **IDE:** dosya ağacı, düzenleyici, arama, Git, terminal ve değişiklik görünümü.
 - **Java:** tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Ajan düzenlediği dosyanın derleme hatalarını hemen görür.
 - **Edge ve masaüstü kontrolü:** ekran görüntüsüyle değil erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır.
+- **Sunucu kurallarına uyar:** eş zamanlı istek sınırı vardır; 429 gelince 1, 3, sonra 10'ar dakika bekler ve işi kendisi sürdürür.
 - **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
 
 ## Ağ kilidi ve sınırları
@@ -79,6 +80,8 @@ iki dosyayı `tools\java\cikan\jdtls` ve `tools\java\cikan\jre` klasörlerine a�
 ```powershell
 node test\e2e.cjs
 node test\e2e2.cjs
+node test\uzun.cjs
+node test\sinir.cjs
 node test\dayanikli.cjs
 node test\e2e-java.cjs
 bun run test\ide-java.ts

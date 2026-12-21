@@ -34,6 +34,29 @@ Derleme ve test için projenin kendi araçları (JDK, Maven gibi) kullanılır.
 | HTTP 401 / 403 | Anahtar yanlış veya eksik. |
 | Araç çağırma ✕ | Sunucuda araç ayrıştırıcısı kapalı. vLLM'de `--enable-auto-tool-choice` ve modele uygun `--tool-call-parser` gerekir. |
 | Sertifika hatası | Banka kök sertifikası Windows sertifika deposunda olmalı. |
+| "Çıktı sınırına takıldı" | Düşünme, yanıta yer bırakmıyor. **En fazla çıktı** değerini yükseltin veya **Düşünme düzeyi**'ni düşürün. |
+
+### GLM-5.3 için ayarlar
+
+| Alan | Değer |
+| --- | --- |
+| Model adı | Test, sunucudaki adı listeler; NVIDIA sürümünde genellikle `nvidia/GLM-5.3-NVFP4` |
+| Bağlam uzunluğu | Sunucunun `--context-length` (SGLang) veya `--max-model-len` (vLLM) değeri. Test bulursa önerir. |
+| En fazla çıktı | 65536. Bağlam dolmaya yaklaşınca kendiliğinden küçülür. |
+| Düşünme düzeyi | Günlük iş için Yüksek, zor iş için En yüksek, basit iş için Düşük. Bu modelde düşünme kapatılamaz. |
+| Görsel girdi | Kapalı; model yalnızca metin okur. |
+
+Sunucu SGLang ise `--tool-call-parser glm47 --reasoning-parser glm45` ile başlatılmış olmalıdır.
+
+Bağlamın yaklaşık %85'i dolunca konuşma kendiliğinden özetlenir. Özet ayrıntı kaybettirir: ayrı işler için yeni sohbet açın, kalıcı
+bilgileri `AGENTS.md` dosyasına yazın.
+
+### İstek sınırı (429)
+
+- Sunucu 429 dönerse program 1 dakika, yine dönerse 3, sonra 10'ar dakika **hiç istek göndermez**. Süre dolunca önce tek istek dener; iş
+  kendiliğinden sürer. Bekleme bütün sohbetleri ve bağlantı testini kapsar, programı kapatıp açmak sıfırlamaz.
+- Aynı anda en fazla 6 istek açılır; **Ayarlar → Modeller → Sunucu kuralları**'ndan değişir. Aynı anahtarı başka bir araçta da
+  kullanıyorsanız düşürün: program yalnızca kendi isteklerini sayabilir.
 
 ## IDE görünümü
 

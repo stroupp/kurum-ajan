@@ -7,6 +7,7 @@ import path from "node:path"
 import { Path } from "../global.js"
 import { Audit } from "./audit.js"
 import { Keys } from "./keys.js"
+import { LlmGate } from "./llm-gate.js"
 import { Settings } from "./settings.js"
 
 /**
@@ -104,22 +105,32 @@ function configuredHosts(): readonly string[] {
   }
 }
 
-/** İsteğin gittiği LLM'in kayıtlı anahtarı. Yalnızca kaynak ve taban yol birebir uyuşursa döner. */
-async function credentialFor(url: URL): Promise<readonly [string, string] | undefined> {
+/** İsteğin gittiği LLM'in kısa adı. Yalnızca kaynak ve taban yol birebir uyuşursa döner. */
+function providersFor(url: URL): string[] {
   let providers: Record<string, { settings?: { baseURL?: unknown }; body?: unknown }> = {}
   try {
     providers = JSON.parse(fs.readFileSync(configFile(), "utf8").replace(/^\uFEFF/, "")).providers ?? {}
   } catch {
-    return
+    return []
   }
-  for (const [id, item] of Object.entries(providers)) {
+  return Object.entries(providers).flatMap(([id, item]) => {
     const base = typeof item?.settings?.baseURL === "string" ? URL.parse(item.settings.baseURL) : null
-    if (!base || base.origin !== url.origin) continue
-    if (!url.pathname.startsWith(base.pathname.replace(/\/?$/, "/"))) continue
+    return base && base.origin === url.origin && url.pathname.startsWith(base.pathname.replace(/\/?$/, "/")) ? [id] : []
+  })
+}
+
+async function credentialFor(ids: readonly string[]): Promise<readonly [string, string] | undefined> {
+  for (const id of ids) {
     const key = await Keys.get(id)
     if (key) return ["authorization", `Bearer ${key}`]
   }
 }
+
+const methodOf = (input: Request | string | URL, init?: RequestInit) => (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase()
+
+/** LLM isteği sunucunun kullanım kurallarına uyan kapıdan geçer. */
+const toLlm = async (url: URL, method: string, signal: AbortSignal | null | undefined, run: () => Promise<Response>) =>
+  method === "POST" ? LlmGate.send(url.origin, signal ?? undefined, run) : (LlmGate.check(url.origin) ?? run())
 
 /** Adresin özel ağda olduğunu doğrular; `listed` false iken liste koşulunu atlar (ekleme ekranı için). */
 export async function verify(input: string | URL, listed = true): Promise<void> {
@@ -177,13 +188,15 @@ export const guardedFetch = async (input: Request | string | URL, init?: Request
   const url = new URL(input instanceof Request ? input.url : input)
   await verify(url)
   const mode = init?.redirect ?? (input instanceof Request ? input.redirect : "follow")
-  const credential = await credentialFor(url)
+  const providers = providersFor(url)
+  const credential = await credentialFor(providers)
   const sent = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
   if (credential) sent.set(...credential)
-  const response = await native.fetch(input as Request, { ...init, headers: sent, redirect: "manual" })
+  const run = () => native.fetch(input as Request, { ...init, headers: sent, redirect: "manual" })
+  const response = providers.length ? await toLlm(url, methodOf(input, init), init?.signal ?? (input instanceof Request ? input.signal : undefined), run) : await run()
   if (mode === "manual" || !REDIRECTS.has(response.status)) return response
   // Yönlendirme başka bir ana makineye veri taşıyabilir. Aynı kaynağa dönen GET dışında hiçbiri izlenmez.
-  const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase()
+  const method = methodOf(input, init)
   const location = response.headers.get("location")
   const next = location ? URL.parse(location, url.href) : null
   await response.body?.cancel()
@@ -199,7 +212,7 @@ export const guardedFetch = async (input: Request | string | URL, init?: Request
 /** LLM ekranındaki bağlantı testi: adres henüz listede değildir ama özel ağ koşulu yine aranır. */
 export const probeFetch = async (url: string, init: RequestInit) => {
   await verify(url, false)
-  return native.fetch(url, { ...init, redirect: "error" })
+  return toLlm(new URL(url), methodOf(url, init), init.signal, () => native.fetch(url, { ...init, redirect: "error" }))
 }
 
 let installed = false

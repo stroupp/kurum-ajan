@@ -60,11 +60,12 @@ function llmFormu(v, yeni) {
     alan(v, "modelName", "Görünen ad", ""),
     alan(v, "key", "API anahtarı", v.hasKey ? "Kayıtlı bir anahtar var. Değiştirmek için yazın." : "Gerekmiyorsa boş bırakın. Windows hesabınıza bağlı olarak şifrelenir.", { type: "password", autocomplete: "new-password", genis: true }),
     alan(v, "context", "Bağlam uzunluğu (token)", "Sunucudaki max_model_len. Test bulursa önerir.", { type: "number", min: "8192", required: true }),
-    alan(v, "output", "En fazla çıktı (token)", "", { type: "number", min: "256", required: true }),
+    alan(v, "output", "En fazla çıktı (token)", "Düşünme de bu sınırdan yer.", { type: "number", min: "256", required: true }),
+    el("label", {}, "Düşünme düzeyi", el("select", { name: "thinking" }, [["", "Sunucunun varsayılanı"], ["off", "Kapalı"], ["low", "Düşük: hızlı"], ["high", "Yüksek: dengeli"], ["max", "En yüksek: yavaş"]].map(([d, ad]) => el("option", { value: d, selected: d === (v.thinking ?? "") }, ad))),
+      el("small", {}, "GLM-5.3'te düşünme kapatılamaz; varsayılanı en yüksektir.")),
     alan(v, "temperature", "Sıcaklık", "Boş bırakılırsa sunucunun varsayılanı.", { type: "number", min: "0", max: "2", step: "any" }),
     alan(v, "id", "Kısa ad", yeni ? "Küçük harf, rakam ve tire." : "Sonradan değişmez.", { required: true, readOnly: !yeni }),
     secim("tools", "Araç çağırma (tool calling)", "Ajanın dosya okuyup komut çalıştırması için şart."),
-    secim("reasoning", "Düşünme modu", "Yalnızca sunucu enable_thinking destekliyorsa açın."),
     secim("images", "Görsel girdi", "Yalnızca model görsel okuyabiliyorsa açın."),
     el("label", { class: "genis" }, "Ek HTTP başlıkları",
       el("textarea", { name: "headers", rows: 2, placeholder: "X-Ekip: test-otomasyon", value: Object.entries(v.headers ?? {}).map(([k, x]) => `${k}: ${x}`).join("\n") }),
@@ -85,13 +86,13 @@ function llmFormu(v, yeni) {
       id: f("id").value.trim(), name: v.name, baseURL: f("baseURL").value, model: f("model").value.trim(),
       modelName: f("modelName").value.trim(), context: Number(f("context").value), output: Number(f("output").value),
       temperature: f("temperature").value === "" ? null : Number(f("temperature").value),
-      tools: f("tools").checked, reasoning: f("reasoning").checked, images: f("images").checked, headers,
+      tools: f("tools").checked, thinking: f("thinking").value, images: f("images").checked, headers,
       ...(f("key").value ? { key: f("key").value } : {}),
     }
   }
   test.addEventListener("click", async () => {
     test.disabled = true
-    sonuc.replaceChildren(el("p", { class: "dusunce" }, "Test ediliyor; model yavaşsa bir dakikayı bulabilir…"))
+    sonuc.replaceChildren(el("p", { class: "dusunce" }, "Test ediliyor; model yavaşsa birkaç dakikayı bulabilir…"))
     try {
       const s = await api("POST", "/api/kurum/test", oku())
       liste.replaceChildren(...s.models.map((m) => el("option", { value: m })))
@@ -118,6 +119,15 @@ function llmFormu(v, yeni) {
   return form
 }
 
+function sunucuKurallari() {
+  const sayi = el("input", { type: "number", min: "1", max: "32", value: String(d.durum.ayar.esZamanli) })
+  return [
+    ...baslik("Sunucu kuralları", "Bütün sohbetler, alt ajanlar ve özetler birlikte sayılır. Sunucu 429 (istek sınırı) dönerse 1, 3, sonra 10'ar dakika hiç istek gönderilmez; programı kapatıp açmak beklemeyi sıfırlamaz."),
+    el("div", { class: "alanlar" }, el("label", {}, "Aynı anda en fazla istek", sayi, el("small", {}, "Sunucunuzun izin verdiğinden biraz düşük tutun.")),
+      el("div", { class: "dugmeler genis" }, el("span", { class: "bosluk" }), el("button", { class: "ana", onclick: () => ayarla({ esZamanli: Number(sayi.value) })() }, "Kaydet"))),
+  ]
+}
+
 function modeller(duzenlenen) {
   const s = d.durum
   const satir = (m) => el("div", { class: "llm" },
@@ -140,6 +150,7 @@ function modeller(duzenlenen) {
     baslik("Modeller", s.locked ? "Bu liste yönetici tarafından kilitlendi." : "Hazır dış model listesi yoktur; yalnızca burada eklediğiniz modeller kullanılır."),
     s.llm.map(satir),
     s.locked ? null : duzenlenen === "yeni" || !s.llm.length ? bos() : duzenlenen ? llmFormu(duzenlenen, false) : el("button", { onclick: () => ciz("yeni") }, "Yeni LLM ekle"),
+    s.llm.length && !duzenlenen ? sunucuKurallari() : null,
   ].flat()
 }
 

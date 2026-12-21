@@ -80,10 +80,12 @@ function mesaj(m) {
         el("summary", {}, "Düşünme"), el("div", { class: "metin", html: markdown(p.text) }))
     return aracKarti(p, `${m.id}:${p.id}`)
   })
-  if (m.retry && !m.error) parcalar.push(el("p", { class: "dusunce" }, `LLM yanıt vermedi, yeniden deneniyor (${m.retry.attempt}. deneme): ${m.retry.error?.message ?? ""}`))
+  if (m.retry && !m.error && /\(429\)/.test(m.retry.error?.message ?? ""))
+    parcalar.push(el("div", { class: "kart" }, el("strong", {}, "İstek sınırı doldu"), el("p", {}, `Sunucu kuralı gereği bekleniyor; saat ${new Date(m.retry.at).toLocaleTimeString("tr", { hour: "2-digit", minute: "2-digit" })} olunca kendiliğinden sürer. Bir şey yapmanız gerekmez.`)))
+  else if (m.retry && !m.error) parcalar.push(el("p", { class: "dusunce" }, `LLM yanıt vermedi, yeniden deneniyor (${m.retry.attempt}. deneme): ${m.retry.error?.message ?? ""}`))
   if (m.error) parcalar.push(el("div", { class: "hata-kutu" }, m.error.message ?? "Model yanıt veremedi."))
   if (m.finish === "length")
-    parcalar.push(el("div", { class: "hata-kutu" }, "Yanıt en fazla çıktı sınırına takıldı. Sınırı LLM ayarlarından yükseltebilirsiniz."))
+    parcalar.push(el("div", { class: "hata-kutu" }, "Yanıt en fazla çıktı sınırına takıldı. LLM ayarlarından sınırı yükseltin veya düşünme düzeyini düşürün."))
   return parcalar.filter(Boolean)
 }
 

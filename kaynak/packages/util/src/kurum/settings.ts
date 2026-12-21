@@ -28,6 +28,8 @@ export interface Values {
   readonly java: boolean
   /** Java projesi yalnızca yerel Maven deposuyla çözülsün; hiçbir depoya bağlanılmasın. */
   readonly javaCevrimdisi: boolean
+  /** LLM sunucusuna aynı anda açık en fazla istek. */
+  readonly esZamanli: number
   readonly kancalar: { readonly aracOncesi: readonly Hook[]; readonly aracSonrasi: readonly Hook[] }
   /** Arayüzün hatırladığı son durum. */
   readonly son: { readonly klasor?: string; readonly oturum?: string; readonly ajan?: string }
@@ -42,6 +44,8 @@ export const defaults: Values = {
   hafiza: true,
   java: true,
   javaCevrimdisi: true,
+  // Sunucular genellikle 8'e izin verir. İptal edilen istek sunucuda biraz daha açık kalabildiği için pay bırakılır.
+  esZamanli: 6,
   kancalar: { aracOncesi: [], aracSonrasi: [] },
   son: {},
 }
@@ -94,6 +98,7 @@ export function managed(): Managed {
 
 const SWITCHES = ["tarayici", "masaustu", "komutAgi", "denetim", "hafiza", "java", "javaCevrimdisi"] as const
 export type Switch = (typeof SWITCHES)[number]
+export const isLimit = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 32
 export const isSwitch = (value: unknown): value is Switch => SWITCHES.includes(value as Switch)
 
 const hooks = (value: unknown): Hook[] =>
@@ -120,6 +125,7 @@ export function get(): Values {
     hafiza: flag("hafiza"),
     java: flag("java"),
     javaCevrimdisi: flag("javaCevrimdisi"),
+    esZamanli: isLimit(value.esZamanli) ? value.esZamanli : defaults.esZamanli,
     kancalar: { aracOncesi: hooks(kancalar.aracOncesi), aracSonrasi: hooks(kancalar.aracSonrasi) },
     son: typeof value.son === "object" && value.son !== null ? (value.son as Values["son"]) : {},
   }
