@@ -2,7 +2,7 @@
   "name": "kurum-ajan",
   "displayName": "Kurum Ajan",
   "description": "Kurum içi LLM ile çalışan kodlama ajanı. OpenCode 2.6.6 uyarlaması; dış sunucuya bağlanmaz.",
-  "version": "2.6.604",
+  "version": "2.6.605",
   "publisher": "stroupp",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/stroupp/kurum-ajan.git" },

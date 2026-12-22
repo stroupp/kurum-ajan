@@ -128,21 +128,37 @@ Ajan iç web uygulamalarını açar, tıklar, form doldurur ve test seçicisi ç
 
 ## Masaüstü kontrolü (computer use)
 
-Varsayılan olarak kapalıdır; Ayarlar → Araçlar bölümünden açılır. Önce Windows'un erişilebilirlik bilgisine bakar; bu yüzden
+Açık gelir; Ayarlar → Araçlar bölümünden kapatılır. "Hiç sorma" dışındaki her izin düzeyinde uygulama uygulama onay ister. Önce Windows'un erişilebilirlik bilgisine bakar; bu yüzden
 görsel okuyamayan modelle de çalışır.
 
 **Görsel kip:** Erişilebilirlik bilgisi vermeyen uygulamalar (Citrix, eski Java arayüzleri) içindir. Ekranı görsel okuyabilen ikinci
 bir model ("göz") görür, kararı asıl modeliniz verir.
 
-1. Modeller sayfasından görsel okuyabilen bir model ekleyin (örneğin bir Qwen3.6 modeli) ve **Görsel girdi**'yi açın.
-2. Araçlar → **Masaüstü kontrolü** → **Görsel kip**'i açın, **Göz modeli**'ni seçin.
-3. **Gözü test et**'e basın. ✕ çıkarsa model ekran kullanmak için yeterince isabetli değildir.
+Göz modeli bağlanınca (aşağıda) kendiliğinden çalışır. Araçlar → **Gözü test et** ✕ verirse model ekran kullanmak için yeterince isabetli
+değildir; **Görsel kip**'i kapatın.
 
 Tıklamadan önce noktaya yakından ikinci kez bakılır; öğe doğrulanamazsa tıklanmaz. Üstü başka bir pencereyle kapalı pencerenin
 görüntüsü alınmaz. Görüntü sohbette de gösterilir ve göz modelinin sunucusuna gider: ekranda müşteri verisi varsa o da gider.
 
 Tarayıcı, terminal, parola yöneticisi, sistem ayarları ve uygulamanın kendi onay penceresi kapalıdır. Parola alanına
 yazılmaz. Gönder, Sil, Onayla, Öde gibi düğmeler "Hiç sorma" dışındaki düzeylerde her seferinde sorulur.
+
+## Görsel inceleme
+
+Ana modeliniz (GLM) görüntü okuyamaz; görüntülere görsel okuyabilen ikinci bir model ("göz", örneğin Qwen3.6) bakar.
+
+**Ayrıca bir şey kurmanız gerekmez.** Ana modelin adresini ve anahtarını kaydedince program sunucunun listesinde görsel okuyabilen modeli arar,
+küçük bir resimle gerçekten gördüğünü dener ve aynı anahtarla ekler. Modeller sayfasında **Göz** etiketiyle görünür.
+
+- **Bulunamazsa** Modeller sayfasındaki **Görsel model** kutusu nedenini yazar. Model başka bir sunucudaysa adresini yazıp **Bul ve ekle**'ye basın;
+  sunucu model listesi vermiyorsa model adını da yazın.
+- **İstemiyorsanız** modeli silin; kendiliğinden geri gelmez.
+
+Sohbette görüntüyü **yapıştırın** (Ctrl+V), kutuya **sürükleyin** ya da 📎 ile seçin ve sorunuzu yazın.
+
+Ajan görüntüyü `gorsel_incele` aracıyla göz modeline sorar, yanıtla işe devam eder; gerekirse aynı görüntü için yeni sorular sorar.
+Projedeki resimleri de inceleyebilir: "target/screenshots altındaki son hata ekranını incele". Görüntüdeki her şey göz modelinin sunucusuna
+gider.
 
 ## İzin düzeyleri
 

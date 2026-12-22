@@ -25,6 +25,8 @@ export interface Values {
   readonly goz: string
   /** Göz modelinin koordinat biçimi; göz testi belirler. */
   readonly gozOlcek: "bin" | "piksel"
+  /** Göz modeli yoksa LLM sunucusunun listesinde aransın. Kullanıcı göz modelini silince kapanır. */
+  readonly gozOto: boolean
   /** Ajanın komutları dış ağ kilidinin vekil sunucusundan geçsin. */
   readonly komutAgi: boolean
   /** Araç çağrılarını `veri/denetim` altına yaz. */
@@ -44,10 +46,12 @@ export interface Values {
 export const defaults: Values = {
   tarayici: true,
   edge: "ayri",
-  masaustu: false,
-  gorsel: false,
+  // Kullanımı her izin düzeyinde ("Hiç sorma" dışında) ayrıca sorulur.
+  masaustu: true,
+  gorsel: true,
   goz: "",
   gozOlcek: "bin",
+  gozOto: true,
   komutAgi: true,
   denetim: true,
   hafiza: true,
@@ -132,6 +136,7 @@ export function get(): Values {
     gorsel: flag("gorsel"),
     goz: typeof value.goz === "string" ? value.goz : "",
     gozOlcek: value.gozOlcek === "piksel" ? "piksel" : "bin",
+    gozOto: value.gozOto !== false,
     komutAgi: flag("komutAgi"),
     denetim: flag("denetim"),
     hafiza: flag("hafiza"),

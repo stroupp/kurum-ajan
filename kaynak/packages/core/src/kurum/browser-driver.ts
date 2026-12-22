@@ -240,7 +240,27 @@ class Driver {
       // Önceki açılıştan kalan dosya yanlış bağlantı noktası gösterir.
       fs.rmSync(portFile, { force: true })
       const address = await this.spawn(executable, profile, portFile, proxy)
-      if (address) return this.prepare(await Connection.open(address))
+      if (address) {
+        const connection = await Connection.open(address)
+        // Edge ilk süreci kapatıp gerçek tarayıcıyı ayrı süreçte açabilir; ajan kapanınca o da kapansın.
+        const started = this.process?.pid
+        void connection
+          .send("SystemInfo.getProcessInfo")
+          .then(({ processInfo }) => {
+            const pid = (processInfo as { type: string; id: number }[]).find((item) => item.type === "browser")?.id
+            if (!pid || pid === started) return
+            // Bağlantı kapandıysa Edge zaten kapanmıştır; numara başka bir sürece geçmiş olabilir, dokunulmaz.
+            const stop = () => {
+              if (connection.closed) return
+              try {
+                process.kill(pid)
+              } catch {}
+            }
+            process.once("exit", stop)
+          })
+          .catch(() => {})
+        return this.prepare(connection)
+      }
       if (attempt === 4)
         throw new Error("Edge açılıp hemen kapandı. Ajanın Edge penceresi açık kaldıysa kapatın; sürerse kurum politikası engelliyor olabilir.")
       await sleep(attempt * 700)
@@ -270,17 +290,20 @@ class Driver {
       { stdio: "ignore" },
     )
     this.process = child
-    let exited: number | null | undefined
-    child.once("exit", (code) => (exited = code))
-    child.once("error", () => (exited = -1))
+    // Edge bazen ilk süreci kapatıp yerine yenisini açar (bekleyen güncelleme gibi); o zaman yönetim adresi yine yazılır.
+    let exited: number | undefined
+    child.once("exit", () => (exited ??= Date.now()))
+    child.once("error", () => (exited ??= Date.now()))
     const stop = () => child.kill()
     process.once("exit", stop)
     child.once("exit", () => process.off("exit", stop))
     for (let attempt = 0; attempt < 100; attempt++) {
       await sleep(150)
       const text = fs.existsSync(portFile) ? fs.readFileSync(portFile, "utf8").trim().split("\n") : []
-      if (text.length === 2) return `ws://127.0.0.1:${text[0]!.trim()}${text[1]!.trim()}`
-      if (exited !== undefined) return
+      if (text.length === 2) {
+        return `ws://127.0.0.1:${text[0]!.trim()}${text[1]!.trim()}`
+      }
+      if (exited !== undefined && Date.now() - exited > 4000) return
     }
     child.kill()
     throw new Error("Edge yönetim bağlantısını açmadı. Kurum politikası uzaktan yönetimi engelliyor olabilir.")

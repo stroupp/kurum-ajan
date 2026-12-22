@@ -103,6 +103,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { BrowserTool } from "../kurum/browser-tool.js"
 import { DesktopTool } from "../kurum/desktop-tool.js"
+import { ImageTool } from "../kurum/image-tool.js"
 import { JavaTool } from "../kurum/java-tool.js"
 import { KurumPolicy } from "../kurum/policy.js"
 import { AgentPlugin } from "./agent.js"
@@ -244,6 +245,7 @@ const pre = [
   BrowserTool.Plugin,
   DesktopTool.Plugin,
   JavaTool.Plugin,
+  ImageTool.Plugin,
   KurumPolicy.RememberPlugin,
   KurumPolicy.Plugin,
 ] as const satisfies readonly InternalPlugin[]

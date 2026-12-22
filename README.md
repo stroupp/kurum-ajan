@@ -32,8 +32,10 @@ Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata 
 - **Ajan:** dosya okuma ve düzenleme, komut çalıştırma, planlama, alt ajanlar, kalıcı hafıza, komutlar, beceriler ve onay kuralları.
 - **IDE:** dosya ağacı, düzenleyici, arama, Git, terminal ve değişiklik görünümü.
 - **Java:** tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Ajan düzenlediği dosyanın derleme hatalarını hemen görür.
-- **Edge ve masaüstü kontrolü:** erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır. İsteğe bağlı görsel kip, ekranı
-  ikinci bir kurum içi modelle görür.
+- **Edge ve masaüstü kontrolü:** erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır. Görsel kip, ekranı
+  ikinci bir kurum içi modelle görür. Edge ve masaüstü her kullanımda onay ister.
+- **Görsel inceleme:** sohbete yapıştırılan ekran görüntüsünü görsel okuyabilen ikinci model inceler, ana model yanıtla işe devam eder.
+  Bu model, girdiğiniz sunucunun listesinden kendiliğinden bulunup eklenir.
 - **Sunucu kurallarına uyar:** eş zamanlı istek sınırı vardır; 429 gelince 1, 3, sonra 10'ar dakika bekler ve işi kendisi sürdürür.
 - **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
 
@@ -103,6 +105,7 @@ node test\kopru.cjs
 node test\ajan-yetenek.cjs
 node test\gorus.cjs
 node test\hicsorma.cjs
+node test\gorsel-incele.cjs
 bun run test\izin.ts
 ```
 

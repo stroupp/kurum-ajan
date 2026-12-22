@@ -2,6 +2,7 @@ export * as Kurum from "./api"
 
 import { EdgeBridge } from "@opencode/core/kurum/edge-bridge"
 import { Eye } from "@opencode/core/kurum/eye"
+import { ImageTool } from "@opencode/core/kurum/image-tool"
 import { Java } from "@opencode/core/kurum/java"
 import { Audit } from "@opencode/util/kurum/audit"
 import { Browsers } from "@opencode/util/kurum/browsers"
@@ -18,10 +19,10 @@ import os from "node:os"
 import path from "node:path"
 import { ServerAuth } from "@opencode/server/auth"
 import { Redacted } from "effect"
-import { MODES, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
+import { MODES, gozSablonu, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
 import { extensionFolder } from "./extension"
 import { ProjectFiles } from "./files"
-import { probe } from "./probe"
+import { findEye, probe } from "./probe"
 import { Setup } from "./setup"
 import { Baslat } from "./start"
 
@@ -220,6 +221,12 @@ export function cleanBaseURL(value: unknown) {
   return url.toString().replace(/\/$/, "")
 }
 
+/** Aynı adresteki başka bir modelin anahtarı; kullanıcı ikinci modeli eklerken anahtarı yeniden yazmasın diye. */
+async function sharedKey(id: string, baseURL: string) {
+  for (const item of list(readConfig()))
+    if (item.id !== id && URL.parse(item.baseURL)?.origin === URL.parse(baseURL)?.origin && Keys.has(item.id)) return Keys.get(item.id)
+}
+
 async function save(input: Llm) {
   if (Egress.managed().locked) throw new Refused("LLM ayarları yönetici tarafından kilitlendi.", 403)
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(input.id ?? "")) throw new Refused("Kısa ad yalnızca küçük harf, rakam ve tire içerebilir.")
@@ -233,14 +240,19 @@ async function save(input: Llm) {
   const temperature = input.temperature
   if (temperature !== undefined && temperature !== null && !(temperature >= 0 && temperature <= 2))
     throw new Refused("Sıcaklık 0 ile 2 arasında olmalı.")
-  const config = readConfig()
-  const providers = record(config.providers)
-  const previous = record(providers[input.id])
-  const oldURL = record(previous.settings).baseURL
+  const oldURL = record(record(record(readConfig().providers)[input.id]).settings).baseURL
   // Anahtar kayıtlı adrese aittir; adres değişince eski anahtar yeni sunucuya gönderilmez.
   if (oldURL !== undefined && URL.parse(String(oldURL))?.origin !== new URL(baseURL).origin && input.key === undefined)
     await Keys.set(input.id, undefined)
   if (input.key !== undefined) await Keys.set(input.id, input.key.trim() || undefined)
+  else if (!Keys.has(input.id)) {
+    const twin = await sharedKey(input.id, baseURL)
+    if (twin) await Keys.set(input.id, twin)
+  }
+  // Görsel model arka planda eklenirken kullanıcı da kaydedebilir; dosyanın son hali okunup beklemeden yazılır.
+  const config = readConfig()
+  const providers = record(config.providers)
+  const previous = record(providers[input.id])
   providers[input.id] = {
     name: String(input.name || input.id),
     package: "@opencode/ai/providers/openai-compatible",
@@ -266,6 +278,8 @@ async function save(input: Llm) {
   config.providers = providers
   if (config.model === undefined || list(config).every((item) => !item.default)) config.model = `${input.id}/${model}`
   writeConfig(config)
+  // İlk görsel model kendiliğinden göz olur.
+  if (input.images && !Settings.get().goz) Settings.update({ goz: `${input.id}/${model}` })
 }
 
 async function remove(id: string, model: string) {
@@ -286,7 +300,58 @@ async function remove(id: string, model: string) {
     else delete config.model
   }
   writeConfig(config)
+  // Kullanıcının kaldırdığı göz modeli bir sonraki açılışta geri gelmesin.
+  if (Settings.get().goz === `${id}/${model}`) Settings.update({ goz: "", gozOto: false })
 }
+
+/** Göz modelini arama durumu; Modeller sayfası gösterir. */
+let eyeSearch: { readonly durum: "bos" | "araniyor" | "bulundu" | "yok"; readonly ayrinti: string } = { durum: "bos", ayrinti: "" }
+
+/** Verilen sunucuda görüntü okuyabilen modeli bulur, ekler ve göz yapar. Anahtar boşsa aynı adresteki modelinki kullanılır. */
+async function connectEye(input: { readonly baseURL: unknown; readonly key?: string; readonly model?: string }) {
+  if (Egress.managed().locked) throw new Refused("LLM ayarları yönetici tarafından kilitlendi.", 403)
+  if (eyeSearch.durum === "araniyor") throw new Refused("Görsel model zaten aranıyor; birazdan yeniden deneyin.", 409)
+  const baseURL = cleanBaseURL(input.baseURL)
+  const models = list(readConfig())
+  if (!models.length) throw new Refused("Önce ana modeli ekleyin.")
+  const headers = models.find((item) => URL.parse(item.baseURL)?.origin === new URL(baseURL).origin)?.headers as Record<string, string> | undefined
+  const typed = input.key?.trim()
+  eyeSearch = { durum: "araniyor", ayrinti: "" }
+  try {
+    const found = await findEye({ baseURL, key: typed || (await sharedKey("", baseURL)), headers: headers ?? {}, model: input.model?.trim() || undefined, body: thinkingBody(gozSablonu.thinking) })
+    const context = found.context && found.context >= 8192 ? found.context : gozSablonu.context
+    const old = list(readConfig()).filter((item) => item.id === gozSablonu.id && item.model !== found.model)
+    await save({ ...gozSablonu, baseURL, model: found.model, modelName: found.model.split("/").at(-1), context, output: Math.min(gozSablonu.output, Math.floor(context / 2)), headers, ...(typed ? { key: typed } : {}) })
+    Settings.update({ goz: `${gozSablonu.id}/${found.model}`, gozOto: true })
+    for (const item of old) if (list(readConfig()).some((other) => other.id === item.id && other.model === item.model)) await remove(item.id, item.model)
+    eyeSearch = { durum: "bulundu", ayrinti: found.model }
+    return found.model
+  } catch (error) {
+    eyeSearch = { durum: "yok", ayrinti: error instanceof Error ? error.message : String(error) }
+    throw error
+  }
+}
+
+/** Göz modeli yoksa eklenmiş LLM sunucularında kendiliğinden arar; kullanıcının ayrıca model eklemesi gerekmez. */
+function autoEye() {
+  const settings = Settings.get()
+  const managed = Egress.managed()
+  if (!settings.gozOto || managed.locked || managed.kapali.includes("gorsel") || Eye.available() || eyeSearch.durum === "araniyor") return
+  const models = (() => {
+    try {
+      return list(readConfig())
+    } catch {
+      return []
+    }
+  })()
+  const own = models.find((item) => item.images)
+  if (own) return Settings.update({ goz: `${own.id}/${own.model}` })
+  const servers = [...new Set(models.sort((a, b) => Number(b.default) - Number(a.default)).map((item) => item.baseURL))]
+  void (async () => {
+    for (const baseURL of servers) if (await connectEye({ baseURL }).then(() => true, () => false)) return
+  })()
+}
+let eyeChecked = false
 
 function folders(input: string | null) {
   if (!input) {
@@ -355,6 +420,10 @@ export function handler(options: { readonly password: string }) {
           const q = (name: string) => url.searchParams.get(name) ?? ""
           switch (route) {
             case "GET durum": {
+              if (!eyeChecked) {
+                eyeChecked = true
+                autoEye()
+              }
               // Bozuk yapılandırma arayüzü kapatmamalı; nedeni Sistem durumu sayfasında yazar.
               const config = (() => {
                 try {
@@ -364,9 +433,14 @@ export function handler(options: { readonly password: string }) {
                 }
               })()
               const managed = Egress.managed()
+              // Bulunan model bir kez bildirilir; arayüz o anda ajanın araçlarını yeniler.
+              const gozArama = eyeSearch
+              if (gozArama.durum === "bulundu") eyeSearch = { durum: "bos", ayrinti: "" }
               return reply({
                 llm: list(config),
                 template,
+                goz: Eye.available(),
+                gozArama,
                 mode: modeOf(config.permissions),
                 locked: managed.locked,
                 managedHosts: managed.hosts,
@@ -387,7 +461,10 @@ export function handler(options: { readonly password: string }) {
               return reply({ kod: issueCode() })
             case "PUT llm":
               await save(body as unknown as Llm)
+              autoEye()
               return reply({ ok: true })
+            case "POST goz-bul":
+              return reply({ model: await connectEye({ baseURL: body.baseURL, key: String(body.key ?? ""), model: String(body.model ?? "") }) })
             case "DELETE llm":
               await remove(String(body.id), String(body.model))
               return reply({ ok: true })
@@ -416,9 +493,9 @@ export function handler(options: { readonly password: string }) {
                   ? body.key.trim()
                   : saved && URL.parse(saved.baseURL)?.origin === new URL(baseURL).origin
                     ? await Keys.get(saved.id)
-                    : undefined
+                    : await sharedKey(String(body.id ?? ""), baseURL)
               return reply(
-                await probe({ baseURL, model: String(body.model ?? ""), key, headers: record(body.headers) as Record<string, string>, output: Number(body.output) || undefined, body: thinkingBody(body.thinking) }),
+                await probe({ baseURL, model: String(body.model ?? ""), key, headers: record(body.headers) as Record<string, string>, output: Number(body.output) || undefined, body: thinkingBody(body.thinking), images: body.images === true }),
               )
             }
             case "POST denetle":
@@ -438,6 +515,8 @@ export function handler(options: { readonly password: string }) {
                 else if (name === "goz") {
                   if (typeof value !== "string" || (value && !list(readConfig()).some((item) => item.images && `${item.id}/${item.model}` === value))) throw new Refused("Göz modeli, \"Görsel girdi\" açık olarak eklenmiş bir model olmalı.")
                   patch.goz = value
+                  // "Seçin" bilinçli bir kapatmadır; açılışta yeniden aranmaz.
+                  patch.gozOto = value !== ""
                 } else if (name === "esZamanli") {
                   if (!Settings.isLimit(value)) throw new Refused("Eş zamanlı istek sayısı 1 ile 32 arasında olmalı.")
                   patch.esZamanli = value
@@ -501,6 +580,15 @@ export function handler(options: { readonly password: string }) {
             }
             case "GET kayitlar":
               return reply(Audit.recent(200))
+            case "POST ek":
+              return reply({ ad: ImageTool.store(String(body.veri ?? "")) })
+            case "GET ek": {
+              const name = String(url.searchParams.get("ad"))
+              const file = path.join(ImageTool.attachments(), name)
+              if (!ImageTool.NAME.test(name) || !fs.existsSync(file)) throw new Refused("Görüntü yok.", 404)
+              const type = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", bmp: "image/bmp" }[name.split(".").pop()!.toLowerCase()]!
+              return HttpServerResponse.uint8Array(fs.readFileSync(file), { contentType: type, headers: { "cache-control": "private, max-age=3600" } })
+            }
             case "GET ekran": {
               const name = String(url.searchParams.get("ad"))
               const file = path.join(Settings.root(), "ekran", name)

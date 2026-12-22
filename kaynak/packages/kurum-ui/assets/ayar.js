@@ -13,7 +13,39 @@ let sayfa = "model"
 
 export const durumYukle = async () => {
   d.durum = await api("GET", "/api/kurum/durum")
+  // Sunucu yeni bulunan görsel modeli yalnızca bir kez bildirir.
+  if (d.durum.gozArama.durum === "bulundu") yeniGoz = d.durum.gozArama.ayrinti
+  if (yeniGoz || d.durum.gozArama.durum === "araniyor") gozIzle()
 }
+
+let yeniGoz = ""
+let izliyor = false
+/** Görsel model arka planda aranırken bekler; bulununca ajanın araçlarını yeniler. */
+const gozIzle = dene(async () => {
+  if (izliyor) return
+  izliyor = true
+  try {
+    const araniyor = () => d.durum.gozArama.durum === "araniyor"
+    // Araçları yenilemek süren işi keser; iş bitene kadar beklenir.
+    while (araniyor() || (yeniGoz && d.calisan.size)) {
+      await new Promise((r) => setTimeout(r, 1500))
+      if (araniyor()) await durumYukle().catch(() => {})
+    }
+    if (yeniGoz) {
+      const ad = yeniGoz.split("/").at(-1)
+      yeniGoz = ""
+      await api("POST", "/api/location/reload")
+      await degisti()
+      bildir(`Görsel model bağlandı: ${ad}`)
+      // Modelin koordinat biçimini öğrenir; sonuç "Gözü test et" ile her zaman görülebilir.
+      api("POST", "/api/kurum/goz", gozResmi()).catch(() => {})
+    }
+    // Doldurulmakta olan form silinmesin.
+    if (d.sayfa === "ayar" && ["model", "arac"].includes(sayfa) && !$("#ekran form.alanlar")) await ciz()
+  } finally {
+    izliyor = false
+  }
+})
 
 export const ayarAc = dene(async (hedef) => {
   if (typeof hedef === "string") sayfa = hedef
@@ -111,6 +143,8 @@ function llmFormu(v, yeni) {
     e.preventDefault()
     dene(async () => {
       await api("PUT", "/api/kurum/llm", oku())
+      // Göz modeli eklenince gorsel_incele aracı listeye girsin; araç listesi klasör açılırken kurulur.
+      await api("POST", "/api/location/reload")
       await ayarAc("model")
       bildir("LLM kaydedildi.")
       await degisti()
@@ -128,10 +162,42 @@ function sunucuKurallari() {
   ]
 }
 
+/** Görsel model kendiliğinden bulunamadıysa ya da başka sunucudaysa yalnızca adresi sorar. */
+function gozKarti() {
+  const s = d.durum, ara = s.gozArama, ana = s.llm.find((m) => m.default) ?? s.llm[0]
+  if (s.locked || !ana || s.goz) return null
+  if (ara.durum === "araniyor")
+    return el("div", { class: "kart sakin", role: "status" }, el("h3", {}, "Görsel model aranıyor…"),
+      el("p", {}, "Sunucunuzun listesinde görüntü okuyabilen model aranıp deneniyor. Bulununca kendiliğinden eklenir."))
+  const girdi = (ad, etiket, not, ek) => el("label", ek?.genis ? { class: "genis" } : {}, etiket, el("input", { name: ad, ...ek?.oz }), el("small", {}, not))
+  const sonuc = el("div", { class: "genis", role: "status" })
+  const dugme = el("button", { class: "ana", type: "submit" }, "Bul ve ekle")
+  const form = el("form", { class: "alanlar", autocomplete: "off" },
+    girdi("baseURL", "Adres", "Görsel model başka bir sunucudaysa onun adresini yazın.", { genis: true, oz: { required: true, value: ana.baseURL } }),
+    girdi("key", "API anahtarı", "Aynı sunucudaysa boş bırakın.", { oz: { type: "password", autocomplete: "new-password" } }),
+    girdi("model", "Model adı", "Boş bırakın; sunucunun listesinden seçilir."),
+    sonuc, el("div", { class: "dugmeler genis" }, el("span", { class: "bosluk" }), dugme))
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    dugme.disabled = true
+    sonuc.replaceChildren(el("p", { class: "dusunce" }, "Model aranıp deneniyor; bir dakikayı bulabilir…"))
+    try {
+      await api("POST", "/api/kurum/goz-bul", Object.fromEntries(new FormData(form)))
+      await ayarAc("model")
+    } catch (hata) {
+      sonuc.replaceChildren(el("div", { class: "hata-kutu" }, hata.message))
+      dugme.disabled = false
+    }
+  })
+  return el("div", { class: "kart sakin" }, el("h3", {}, "Görsel model"),
+    el("p", {}, "Eklediğiniz görselleri ve ekranı inceler, yanıtı ana modelinize iletir."),
+    ara.durum === "yok" ? el("p", {}, `Kendiliğinden bulunamadı: ${ara.ayrinti}`) : null, form)
+}
+
 function modeller(duzenlenen) {
   const s = d.durum
   const satir = (m) => el("div", { class: "llm" },
-    el("div", {}, el("strong", {}, m.modelName), m.default ? el("span", { class: "etiket" }, "Varsayılan") : null,
+    el("div", {}, el("strong", {}, m.modelName), m.default ? el("span", { class: "etiket" }, "Varsayılan") : null, `${m.id}/${m.model}` === s.ayar.goz ? el("span", { class: "etiket" }, "Göz") : null,
       el("small", {}, `${m.baseURL} · ${m.model} · ${m.context.toLocaleString("tr")} token`)),
     s.locked ? null : [
       m.default ? null : el("button", { onclick: dene(async () => {
@@ -142,14 +208,17 @@ function modeller(duzenlenen) {
       el("button", { class: "tehlike", onclick: dene(async () => {
         if (!(await onay(`${m.modelName} silinsin mi?`, "Sil"))) return
         await api("DELETE", "/api/kurum/llm", { id: m.id, model: m.model })
+        await api("POST", "/api/location/reload")
         await ayarAc()
       }) }, "Sil"),
     ])
   const bos = () => llmFormu({ ...s.template, id: s.llm.some((m) => m.id === s.template.id) ? `llm-${Date.now().toString(36)}` : s.template.id }, true)
   return [
-    baslik("Modeller", s.locked ? "Bu liste yönetici tarafından kilitlendi." : "Hazır dış model listesi yoktur; yalnızca burada eklediğiniz modeller kullanılır."),
+    baslik("Modeller", s.locked ? "Bu liste yönetici tarafından kilitlendi." : s.llm.length ? "Hazır dış model listesi yoktur; yalnızca burada eklediğiniz modeller kullanılır." : "Adresi ve anahtarı girip kaydedin. Görsel model aynı sunucudaysa kendiliğinden bulunup eklenir."),
     s.llm.map(satir),
-    s.locked ? null : duzenlenen === "yeni" || !s.llm.length ? bos() : duzenlenen ? llmFormu(duzenlenen, false) : el("button", { onclick: () => ciz("yeni") }, "Yeni LLM ekle"),
+    s.locked ? null : duzenlenen === "yeni" || !s.llm.length ? bos() : duzenlenen ? llmFormu(duzenlenen, false)
+      : el("div", { class: "dugmeler" }, el("button", { onclick: () => ciz("yeni") }, "Yeni LLM ekle")),
+    duzenlenen ? null : gozKarti(),
     s.llm.length && !duzenlenen ? sunucuKurallari() : null,
   ].flat()
 }
@@ -236,9 +305,8 @@ function gozResmi() {
   return { png: tuval.toDataURL("image/png"), genislik: w, yukseklik: h, hedefler }
 }
 
-function gorselBolumu() {
+function gozBolumu() {
   const s = d.durum
-  if (!s.ayar.masaustu) return null
   const gorenler = s.llm.filter((m) => m.images)
   const sonuc = el("p", { role: "status" })
   const test = el("button", { type: "button", onclick: dene(async () => {
@@ -255,15 +323,20 @@ function gorselBolumu() {
     }
     test.disabled = false
   }) }, "Gözü test et")
-  return el("div", { class: "izin girinti" },
-    anahtar("gorsel", "Görsel kip", "Öğe bilgisi vermeyen uygulamalarda (Citrix, bazı eski ekranlar) pencerenin görüntüsünü göz modeline gönderir. Görüntüde ne varsa kurumunuzun o model sunucusuna gider."),
-    s.ayar.gorsel ? el("div", { class: "kart sakin" },
+  return el("section", {}, ...baslik("Görsel inceleme", "Ana modeliniz görüntü okuyamıyorsa bu model onun yerine bakar: sohbete eklediğiniz görselleri ve ekran görüntülerini inceler, yanıtı ana modele iletir. Görüntüde ne varsa kurumunuzun o model sunucusuna gider."),
+    el("div", { class: "kart sakin" },
       gorenler.length
         ? [el("label", {}, "Göz modeli ", el("select", { "aria-label": "Göz modeli", onchange: (e) => ayarla({ goz: e.target.value })() },
             el("option", { value: "", selected: !s.ayar.goz }, "Seçin"), gorenler.map((m) => el("option", { value: `${m.id}/${m.model}`, selected: s.ayar.goz === `${m.id}/${m.model}` }, m.modelName)))),
           s.ayar.goz ? el("div", { class: "dugmeler" }, test) : null, sonuc]
-        : el("p", {}, "Önce Modeller sayfasından görsel okuyabilen bir model ekleyin (örneğin bir Qwen3.6 modeli) ve “Görsel girdi”yi açın. Asıl modeliniz değişmez.")) : null,
-  )
+        : [el("p", {}, s.gozArama.durum === "araniyor" ? "Görsel model aranıyor…" : "Henüz görsel okuyabilen model yok."), el("div", { class: "dugmeler" }, el("button", { class: "ana", onclick: () => ayarAc("model") }, "Modeller sayfasını aç"))]))
+}
+
+function gorselBolumu() {
+  const s = d.durum
+  if (!s.ayar.masaustu) return null
+  return el("div", { class: "izin girinti" },
+    anahtar("gorsel", "Görsel kip", "Öğe bilgisi vermeyen uygulamalarda (Citrix, bazı eski ekranlar) pencerenin görüntüsünü göz modeline gösterir." + (s.ayar.goz ? "" : " Göz modeli bağlanınca çalışır.")))
 }
 
 const s_java = () => d.durum.java
@@ -283,6 +356,7 @@ async function araclar() {
       anahtar("hafiza", "Kalıcı hafıza", "Düzeltmelerinizi ve proje bilgilerini sonraki sohbetlerde hatırlar."),
       anahtar("komutAgi", "Komutların ağını kilitle", "curl, git, npm, pip gibi vekil ayarına uyan araçlar yalnızca iç ağa çıkabilir. Kesin güvence için güvenlik duvarı yine gerekir."),
       anahtar("denetim", "Denetim kaydı", "Her araç çağrısını veri\\denetim altına yazar.")),
+    gozBolumu(),
     baslik("Kancalar", "Araç çalışmadan önce veya sonra kendi komutunuzu çalıştırır. Önceki kanca sıfırdan farklı kodla biterse işlem durdurulur."),
     kancaFormu(),
   ].flat()

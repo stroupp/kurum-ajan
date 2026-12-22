@@ -60,6 +60,20 @@ export function modeOf(rules: unknown): Mode {
   return effect("edit") === "allow" ? "duzenle" : "sor"
 }
 
+/**
+ * Göz modeli: görsel okuyabilen ikinci model (örneğin Qwen3.6). Adı ve bağlamı sunucunun listesinden gelir (probe.ts, findEye).
+ * Yer bulmak için düşünme gerekmez, kapalıdır.
+ */
+export const gozSablonu = {
+  id: "kurum-goz",
+  name: "Görsel model",
+  context: 131072,
+  output: 16384,
+  tools: true,
+  images: true,
+  thinking: "off",
+} as const
+
 /** Yönetici "hicsorma"yı kapattıysa o mod seçilemez; önceden açılmışsa kritik işlemlerin yine sorulduğu düzeye iner. */
 export const modeAllowed = (mode: Mode, kapali: readonly string[]) => mode !== "hic" || !kapali.includes("hicsorma")
 export const enforceMode = (rules: unknown, kapali: readonly string[]) => (modeAllowed(modeOf(rules), kapali) ? rules : permissions("otomatik"))

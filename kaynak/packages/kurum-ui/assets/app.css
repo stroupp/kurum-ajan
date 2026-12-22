@@ -241,3 +241,13 @@ dialog.soru{width:min(440px,92vw)}
 dialog.soru form{display:grid;gap:14px}
 dialog.soru p{margin:0;overflow-wrap:anywhere}
 .izin+.aciklama{margin-top:14px}
+#ekler{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+#ekler .ek{position:relative}
+#ekler img{display:block;height:64px;max-width:120px;object-fit:cover;border:1px solid var(--cizgi);border-radius:6px}
+#ekler button{position:absolute;top:-7px;right:-7px;width:20px;height:20px;padding:0;border-radius:50%;line-height:1;font-size:13px}
+.yazma.birak{border-style:dashed;border-color:var(--vurgu)}
+.yazma .simge{border:0;background:none;padding:4px 6px;font-size:16px}
+.kullanici .ekran{max-height:220px;margin:6px 0}
+.gorsel-soru{padding:0 12px 10px}
+.gorsel-soru p{margin:0 0 4px;color:var(--soluk)}
+.gorsel-soru .ekran{max-height:120px}

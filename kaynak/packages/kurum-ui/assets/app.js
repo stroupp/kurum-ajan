@@ -8,7 +8,7 @@ import { coz, komutlariYukle, menuGuncelle, menuTusu } from "./girdi.js"
 // ---- araç kartları ----
 const ARAC = {
   read: "Dosya okuma", edit: "Dosya düzenleme", write: "Dosya yazma", patch: "Yama", shell: "Komut",
-  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza",
+  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza", gorsel_incele: "Görsel inceleme",
 }
 const EYLEM = {
   edit: "Dosya değiştirmek istiyor", shell: "Komut çalıştırmak istiyor", read: "Dosya okumak istiyor",
@@ -29,10 +29,10 @@ const ISDURUM = { completed: "✓", in_progress: "▸", cancelled: "–", pendin
 const yapilacaklar = (liste) => el("ul", { class: "isler" }, (liste ?? []).map((t) => el("li", { class: t.status }, el("b", {}, ISDURUM[t.status] ?? "○"), t.content)))
 /** Ekran görüntüsü kimlik doğrulama istediği için blob olarak yüklenir. */
 const resimler = new Map()
-function ekranGoruntusu(ad) {
+function ekranGoruntusu(ad, yol = "ekran", aciklama = "Ajanın aldığı ekran görüntüsü") {
   // Görüntü sonradan yüklenince sayfa uzar; alttaysak altta kalınır.
-  const resim = el("img", { class: "ekran", alt: "Ajanın aldığı ekran görüntüsü", onload: () => altta && altaIn() })
-  if (!resimler.has(ad)) resimler.set(ad, api("GET", `/api/kurum/ekran?ad=${encodeURIComponent(ad)}`, undefined, true).then((c) => (c.ok ? c.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)))
+  const resim = el("img", { class: "ekran", alt: aciklama, onload: () => altta && altaIn() })
+  if (!resimler.has(ad)) resimler.set(ad, api("GET", `/api/kurum/${yol}?ad=${encodeURIComponent(ad)}`, undefined, true).then((c) => (c.ok ? c.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)))
   resimler.get(ad).then((u) => (resim.src = u), () => resim.replaceWith(el("small", {}, "Görüntü artık yok.")))
   return resim
 }
@@ -43,6 +43,10 @@ function girdiGorunumu(ad, girdi) {
   if (ad === "patch") return fark(String(girdi.patch ?? girdi.patchText ?? ""))
   if (ad === "todowrite") return yapilacaklar(girdi.todos)
   if (ad === "shell") return el("pre", {}, String(girdi.command ?? ""))
+  if (ad === "gorsel_incele") {
+    const g = String(girdi.gorsel ?? "")
+    return el("div", { class: "gorsel-soru" }, girdi.soru ? el("p", {}, `Soru: ${girdi.soru}`) : null, /^ek-[\w-]+\.\w+$/.test(g) ? ekranGoruntusu(g, "ek", "İncelenen görüntü") : /^(masaustu|tarayici)-\d+\.png$/.test(g) ? ekranGoruntusu(g) : el("code", {}, g))
+  }
   if (ad === "write") return fark(String(girdi.content ?? "").split("\n").map((x) => "+" + x).join("\n"))
   if (Object.keys(girdi).length && ad !== "read") return el("pre", {}, JSON.stringify(girdi, null, 2))
 }
@@ -66,9 +70,47 @@ function aracKarti(p, anahtar) {
   if (metin) kutu.append(el("pre", {}, metin.length > 20000 ? metin.slice(0, 20000) + "\n… (kısaltıldı)" : metin))
   return s.metadata?.ekran ? el("div", {}, kutu, ekranGoruntusu(s.metadata.ekran)) : kutu
 }
+/** Kullanıcının eklediği görüntüler mesajda [Görsel: ad] olarak durur; balonda küçük resim olarak gösterilir. */
+const GORSEL = /\[Görsel: (ek-[\w-]+\.(?:png|jpe?g|webp|gif|bmp))\]/g
+const kullaniciMetni = (metin) => {
+  const parcalar = []
+  let son = 0
+  for (const e of metin.matchAll(GORSEL)) {
+    parcalar.push(metin.slice(son, e.index).replace(/\n+$/, ""), ekranGoruntusu(e[1], "ek", "Eklediğiniz görüntü"))
+    son = e.index + e[0].length
+  }
+  parcalar.push(metin.slice(son).replace(/^\n+/, ""))
+  return parcalar.filter((p) => p !== "")
+}
+
+// ---- görüntü ekleme: yapıştır, sürükle ya da 📎 ----
+const EN_FAZLA_EK = 6
+const ekleriCiz = () => {
+  const kutu = $("#ekler")
+  if (!kutu) return
+  kutu.hidden = !d.ekler.length
+  kutu.replaceChildren(...d.ekler.map((e, i) => el("div", { class: "ek" }, el("img", { src: e, alt: `Eklenecek görüntü ${i + 1}` }),
+    el("button", { type: "button", "aria-label": "Görüntüyü çıkar", title: "Çıkar", onclick: () => { d.ekler.splice(i, 1); ekleriCiz() } }, "×"))))
+}
+const gorselEkle = dene(async (dosyalar) => {
+  const resimler = [...dosyalar].filter((f) => /^image\/(png|jpeg|webp|gif|bmp)$/.test(f.type))
+  if (!resimler.length) return false
+  if (!d.durum?.goz) {
+    await durumYukle()
+    if (!d.durum.goz) throw new Error(d.durum.gozArama.durum === "araniyor" ? "Görsel model aranıyor; birazdan yeniden deneyin." : "Görselleri incelemek için Ayarlar → Modeller sayfasından görsel modeli bağlayın.")
+  }
+  for (const f of resimler) {
+    if (d.ekler.length >= EN_FAZLA_EK) throw new Error(`Bir mesaja en fazla ${EN_FAZLA_EK} görüntü eklenebilir.`)
+    if (f.size > 15 * 1024 * 1024) throw new Error("Görüntü 15 MB'tan büyük.")
+    d.ekler.push(await new Promise((coz, red) => { const o = new FileReader(); o.onload = () => coz(o.result); o.onerror = red; o.readAsDataURL(f) }))
+  }
+  ekleriCiz()
+  return true
+})
+
 function mesaj(m) {
   if (m.type === "user")
-    return [el("div", { class: "kullanici" }, m.text, m.files?.length ? el("small", {}, m.files.map((f) => `📎 ${f.name ?? "dosya"}`).join("  ")) : null,
+    return [el("div", { class: "kullanici" }, ...kullaniciMetni(m.text ?? ""), m.files?.length ? el("small", {}, m.files.map((f) => `📎 ${f.name ?? "dosya"}`).join("  ")) : null,
       el("button", { class: "gerial", title: "Bu mesajdan sonraki konuşmayı ve dosya değişikliklerini geri al", onclick: () => geriAl(m) }, "Buraya geri al"))]
   if (m.type === "compaction")
     return [el("p", { class: "dusunce" }, m.status === "completed" ? "Konuşma uzadığı için önceki bölüm özetlendi." : "Konuşma özetleniyor…")]
@@ -340,6 +382,12 @@ const ciz = () => {
 function sohbetIskelet() {
   const alan = el("textarea", {
     id: "girdi", rows: 2, placeholder: "Ne yapılsın?  / komutlar · @ dosya ekle · Shift+Enter yeni satır", "aria-label": "Mesaj", value: d.taslak,
+    onpaste: (e) => {
+      if ([...(e.clipboardData?.files ?? [])].some((f) => f.type.startsWith("image/"))) {
+        e.preventDefault()
+        gorselEkle(e.clipboardData.files)
+      }
+    },
     oninput: (e) => {
       d.taslak = e.target.value
       e.target.style.height = "auto"
@@ -374,13 +422,20 @@ function sohbetIskelet() {
       el("button", { id: "farkDugme", onclick: dene(farkAc) }, "Değişiklikler"),
       el("button", { id: "silDugme", class: "tehlike", onclick: dene(oturumSil) }, "Sil")),
     el("div", { class: "akis" }, el("div", { class: "ic", id: "akis" })),
-    el("div", { class: "alt" }, el("div", { id: "ustbilgi" }), el("div", { class: "yazma" }, el("div", { id: "menu", role: "listbox" }), alan,
+    el("div", { class: "alt" }, el("div", { id: "ustbilgi" }), el("div", { class: "yazma",
+      ondragover: (e) => { if (e.dataTransfer?.types.includes("Files")) { e.preventDefault(); e.currentTarget.classList.add("birak") } },
+      ondragleave: (e) => e.currentTarget.classList.remove("birak"),
+      ondrop: (e) => { e.currentTarget.classList.remove("birak"); if (e.dataTransfer?.files.length) { e.preventDefault(); gorselEkle(e.dataTransfer.files) } },
+    }, el("div", { id: "menu", role: "listbox" }), el("div", { id: "ekler", hidden: true }), alan,
       el("div", { class: "dugmeler" },
         el("select", { id: "ajanSec", "aria-label": "Ajan", onchange: ajanDegis }),
         el("select", { id: "modelSec", "aria-label": "Model", onchange: modelDegis }),
+        el("button", { id: "ekDugme", class: "simge", type: "button", title: "Görüntü ekle (yapıştırabilir ya da sürükleyebilirsiniz)", "aria-label": "Görüntü ekle", onclick: () => $("#ekSec").click(), html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l8-8"/></svg>' }),
+        el("input", { id: "ekSec", type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/bmp", multiple: true, hidden: true, onchange: (e) => { gorselEkle(e.target.files); e.target.value = "" } }),
         el("span", { class: "bosluk" }),
         el("button", { id: "baglam", title: "Konuşmanın bağlamda kapladığı yer. Basınca özetleyip yer açar.", onclick: dene(ozetle) }),
         el("button", { id: "gonder", class: "ana", onclick: () => (d.calisan.has(d.secili) && !d.taslak.trim() ? durdur() : gonder()) }, "Gönder")))))
+  ekleriCiz()
   alan.focus()
 }
 const AJANAD = { build: "Geliştir", plan: "Planla (değiştirmez)", "kod-inceleme": "Kod incele", "test-yazari": "Test yaz" }
@@ -413,6 +468,7 @@ function sohbetCiz() {
   const dugme = $("#gonder")
   dugme.textContent = calisiyor && !d.taslak.trim() ? "Durdur" : "Gönder"
   dugme.disabled = !d.klasor || !m
+  dugme.textContent = calisiyor && !d.taslak.trim() && !d.ekler.length ? "Durdur" : "Gönder"
   const oran = d.secili && d.kullanim?.limit ? Math.min(100, Math.round((d.kullanim.measured / d.kullanim.limit) * 100)) : 0
   $("#baglam").hidden = !oran
   $("#baglam").textContent = `Bağlam %${oran}`
@@ -529,15 +585,21 @@ function yeniSohbet() {
   $("#girdi").focus()
 }
 const gonder = dene(async () => {
-  const metin = d.taslak.trim()
+  let metin = d.taslak.trim()
   const m = seciliModel()
-  if (!metin || !m || !d.klasor) return
+  if ((!metin && !d.ekler.length) || !m || !d.klasor) return
   if (metin === "/yeni") {
     d.taslak = ""
     $("#girdi").value = ""
     return yeniSohbet()
   }
   if (kirliler().length && (await onay(`Kaydedilmemiş ${kirliler().length} dosya var. Ajan yalnızca kaydedilmiş hali görür. Kaydedip göndereyim mi?`)) && !(await hepsiniKaydet())) return
+  // Görüntüler önce sunucuya kaydedilir; mesajda adlarıyla anılır, ajan gorsel_incele aracıyla göz modeline sorar.
+  if (d.ekler.length) {
+    const adlar = []
+    for (const veri of d.ekler) adlar.push((await api("POST", "/api/kurum/ek", { veri })).ad)
+    metin = [metin || "Bu görseli incele.", ...adlar.map((a) => `[Görsel: ${a}]`)].join("\n")
+  }
   const istek = coz(metin)
   if (istek.komut === "ozetle") {
     d.taslak = ""
@@ -557,6 +619,8 @@ const gonder = dene(async () => {
   if (istek.komut) await api("POST", `/api/session/${d.secili}/command`, { name: istek.komut, text: istek.text, files: istek.files })
   else await api("POST", `/api/session/${d.secili}/prompt`, { text: istek.text, files: istek.files })
   d.taslak = ""
+  d.ekler = []
+  ekleriCiz()
   d.hata = null
   const alan = $("#girdi")
   alan.value = ""

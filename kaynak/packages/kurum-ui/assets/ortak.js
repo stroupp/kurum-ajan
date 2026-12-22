@@ -64,6 +64,8 @@ export const dene = (is) => async (...a) => {
 
 // ---- durum ----
 export const d = {
+  /** Gönderilmeyi bekleyen görüntüler (data: adresleri). */
+  ekler: [],
   durum: null,
   klasor: localStorage.getItem("kurum-klasor") ?? "",
   oturumlar: [],

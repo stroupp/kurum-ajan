@@ -212,20 +212,32 @@ function PointInfo($handle, $x, $y) {
   $c = $el.Current
   @{ name = [string]$c.Name; type = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); password = [bool]$c.IsPassword }
 }
-function Mouse($flags, $data) {
-  $m = [Activator]::CreateInstance($mouseType); $mouseType.GetField('dwFlags', $bind).SetValue($m, [int]$flags); $mouseType.GetField('mouseData', $bind).SetValue($m, [int]$data)
-  $u = [Activator]::CreateInstance($unionType); $unionType.GetField('mi', $bind).SetValue($u, $m)
-  $i = [Activator]::CreateInstance($inputType); $inputType.GetField('type', $bind).SetValue($i, 0); $inputType.GetField('inputUnion', $bind).SetValue($i, $u)
-  $list = [Array]::CreateInstance($inputType, 1); $list.SetValue($i, 0)
+# Olaylar tek cagrida gider; Windows araya kullanicinin fare hareketini sokmaz. Her olay: bayrak, veri, x, y.
+function Mouse($events) {
+  $list = [Array]::CreateInstance($inputType, $events.Count)
+  for ($n = 0; $n -lt $events.Count; $n++) {
+    $m = [Activator]::CreateInstance($mouseType)
+    $k = 0; foreach ($name in 'dwFlags', 'mouseData', 'dx', 'dy') { $mouseType.GetField($name, $bind).SetValue($m, [int]$events[$n][$k]); $k++ }
+    $u = [Activator]::CreateInstance($unionType); $unionType.GetField('mi', $bind).SetValue($u, $m)
+    $i = [Activator]::CreateInstance($inputType); $inputType.GetField('type', $bind).SetValue($i, 0); $inputType.GetField('inputUnion', $bind).SetValue($i, $u)
+    $list.SetValue($i, $n)
+  }
   $size = [System.Runtime.InteropServices.Marshal]::SizeOf([type]$inputType)
-  if ($unsafe.GetMethod('SendInput', $bind).Invoke($null, @([uint32]1, $list, $size)) -ne 1) { throw 'Windows fare hareketini kabul etmedi (yonetici yetkili pencere olabilir).' }
+  if ($unsafe.GetMethod('SendInput', $bind).Invoke($null, @([uint32]$events.Count, $list, $size)) -ne $events.Count) { throw 'Windows fare hareketini kabul etmedi (yonetici yetkili pencere olabilir).' }
+}
+# Butun ekranlari kapsayan mutlak hareket (MOVE, ABSOLUTE, VIRTUALDESK); Windows ekrani 65536 parcaya boler.
+function MoveEvent($x, $y) {
+  $s = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  , @(0xC001, 0, [Math]::Ceiling(([int]$x - $s.X) * 65536 / $s.Width), [Math]::Ceiling(([int]$y - $s.Y) * 65536 / $s.Height))
 }
 function MoveTo($x, $y) { [void]$unsafe.GetMethod('SetCursorPos', $bind).Invoke($null, @([int]$x, [int]$y)); Start-Sleep -Milliseconds 90 }
 function ClickAt($handle, $x, $y, $double) {
   Focus $handle; Start-Sleep -Milliseconds 200
   $info = PointInfo $handle $x $y
   MoveTo $x $y
-  foreach ($n in 1..$(if ($double) { 2 } else { 1 })) { Mouse 2 0; Mouse 4 0; Start-Sleep -Milliseconds 60 }
+  $press = @(2, 0, 0, 0), @(4, 0, 0, 0)
+  Mouse (@(, (MoveEvent $x $y)) + $press + $(if ($double) { $press } else { @() }))
+  Start-Sleep -Milliseconds 60
   $info
 }
 function Wheel($handle, $amount) {
@@ -234,7 +246,7 @@ function Wheel($handle, $amount) {
   $x = $r.X + $r.Width / 2; $y = $r.Y + $r.Height / 2
   if (-not (At $handle $x $y)) { throw 'Pencerenin ustunde baska bir pencere var.' }
   MoveTo $x $y
-  Mouse 2048 $amount
+  Mouse @((MoveEvent $x $y), @(2048, $amount, 0, 0))
 }
 # Odaktaki alana yazar: once odagin hedef pencerede oldugu ve parola alani olmadigi denetlenir.
 function TypeHere($handle, $text, $append) {
@@ -243,7 +255,19 @@ function TypeHere($handle, $text, $append) {
   if (-not $append) { [System.Windows.Forms.SendKeys]::SendWait('^a') }
   [System.Windows.Forms.SendKeys]::SendWait((Keys $text))
 }
+# SendKeys tusa basar; Caps Lock acikken harfler ters cikar. Klavyede tusu olan harfler onceden cevrilir.
+function CapsSafe($text, $caps) {
+  if (-not $caps) { return $text }
+  $scan = $unsafe.GetMethod('VkKeyScan', $bind)
+  # Turkce klavyede i ve noktasiz i ayri tuslardir; buyuk harfleri de ayridir.
+  $culture = [System.Globalization.CultureInfo]$(if ([int]$scan.Invoke($null, @([char]0x131)) -eq -1) { '' } else { 'tr-TR' })
+  -join ($text.ToCharArray() | ForEach-Object {
+    if (-not [char]::IsLetter($_) -or [int]$scan.Invoke($null, @([char]$_)) -eq -1) { $_ }
+    elseif ([char]::IsUpper($_)) { [char]::ToLower($_, $culture) } else { [char]::ToUpper($_, $culture) }
+  })
+}
 function Keys($text) {
+  $text = CapsSafe $text ([System.Windows.Forms.Control]::IsKeyLocked('CapsLock'))
   $keys = $text -replace '([+^%~(){}\[\]])', '{$1}'
   $keys.Replace([string][char]13, '').Replace([string][char]10, '{ENTER}')
 }
