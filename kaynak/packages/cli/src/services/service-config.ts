@@ -6,7 +6,7 @@ import { OpenCode } from "@opencode/client/promise"
 import { Effect, FileSystem, Option, Result, Schedule, Schema } from "effect"
 import { randomBytes } from "crypto"
 import path from "path"
-import { selfCommand } from "../util/process"
+import { selfCommand, selfEnv } from "../util/process"
 import { RemoteTunnel } from "./remote-tunnel"
 
 // The CLI's service configuration file, plus the Service.EnsureOptions binding that
@@ -165,7 +165,7 @@ export const options = Effect.fnUntraced(function* (input: { readonly checkVersi
   return {
     file: yield* registrationFile(),
     version: input.checkVersion ? OPENCODE_VERSION : undefined,
-    env: processEnv((yield* read()).env),
+    env: { ...processEnv((yield* read()).env), ...selfEnv },
     command: [...selfCommand(), "serve", "--service"],
   }
 })

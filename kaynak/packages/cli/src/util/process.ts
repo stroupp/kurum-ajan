@@ -2,11 +2,15 @@ import path from "node:path"
 
 const entrypoint = process.argv[1] ? path.resolve(process.argv[1]) : undefined
 
+// VS Code'un programı Node kipinde çalışırken kendini yeniden başlatırsa bu değişken olmadan VS Code penceresi açılır.
+const electron = process.versions.electron !== undefined
+export const selfEnv: Record<string, string> = electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}
+
 export function selfCommand() {
   const runtime = path.basename(process.execPath, path.extname(process.execPath)).toLowerCase()
-  if (runtime !== "bun" && runtime !== "node" && runtime !== "nodejs") return [process.execPath]
+  if (!electron && runtime !== "bun" && runtime !== "node" && runtime !== "nodejs") return [process.execPath]
   if (!entrypoint) throw new Error("Failed to resolve CLI entrypoint")
-  if (runtime === "node" || runtime === "nodejs") return [process.execPath, ...nodeFlags(), entrypoint]
+  if (electron || runtime === "node" || runtime === "nodejs") return [process.execPath, ...nodeFlags(), entrypoint]
   return [process.execPath, entrypoint]
 }
 

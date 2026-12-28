@@ -3,7 +3,8 @@
 Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ve test otomasyonu ajanı. OpenCode 2.6.6'dan uyarlanmıştır; OpenCode ekibiyle
 bağlantısı yoktur.
 
-Gerekenler: Windows 10/11, Node.js 22.15 veya üstü, Edge. Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın.
+Gerekenler: Windows 10/11, Edge ve Node.js 22.15 veya üstü. Node.js daha eskiyse (18, 20) VS Code 1.101 veya üstü kurulu olmalıdır; o zaman
+VS Code'un içindeki Node kendiliğinden kullanılır, bilgisayardaki Node.js değişmez. Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın.
 
 ```powershell
 npm install -g .\kurum-ajan.tgz
@@ -21,7 +22,7 @@ Paketin bağımlılığı ve kurulum betiği yoktur; kurarken internetten bir ş
 
 ## Güvenlik incelemesi için
 
-- **Program içermez.** `.exe`, `.dll`, `.node` yoktur; bütün kod JavaScript ve WebAssembly'dir. Kurulu `node.exe` ile, yalnızca `127.0.0.1`
+- **Program içermez.** `.exe`, `.dll`, `.node` yoktur; bütün kod JavaScript ve WebAssembly'dir. Kurulu `node.exe` ile (eskiyse VS Code'un `Code.exe` programıyla, Node kipinde), yalnızca `127.0.0.1`
   üzerinde ve her açılışta değişen parolayla çalışır.
 - **Ne yapabilir?** Projedeki dosyaları okur; varsayılan olarak onayla dosya değiştirir, kullanıcının yetkisiyle komut çalıştırır, Edge'i ve
   masaüstünü kontrol eder. Yönetici `C:\ProgramData\kurum-ajan\izinli-adresler.json` ile kapatabilir:

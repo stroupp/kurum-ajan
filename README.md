@@ -15,7 +15,7 @@ The interface and documentation are in Turkish.*
 | | VS Code eklentisi | npm paketi | Taşınabilir program |
 | --- | --- | --- | --- |
 | Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [kurum-ajan.tgz](../../releases/latest/download/kurum-ajan.tgz) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/download/v2.6.6-kurum.5/KurumAjan-tasinabilir.zip) (216 MB, önceki sürüm: 2.6.6-kurum.5) |
-| Gereken | VS Code 1.101+ | Node.js 22.15+ | Yok |
+| Gereken | VS Code 1.101+ | Node.js 22.15+ ya da eski Node.js ile VS Code 1.101+ | Yok |
 | İçinde `.exe` | Yok | Yok | Var, imzasız |
 | Java hata işaretleme | VS Code'un Java eklentisiyle | Yok | Dahil |
 | Terminal paneli | Var | Yok | Var |
