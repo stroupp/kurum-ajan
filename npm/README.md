@@ -1,0 +1,31 @@
+# Kurum Ajan (npm paketi)
+
+Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ve test otomasyonu ajanı. OpenCode 2.6.6'dan uyarlanmıştır; OpenCode ekibiyle
+bağlantısı yoktur.
+
+Gerekenler: Windows 10/11, Node.js 22.15 veya üstü, Edge. Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın.
+
+```powershell
+npm install -g .\kurum-ajan.tgz
+kurum-ajan
+```
+
+Paketin bağımlılığı ve kurulum betiği yoktur; kurarken internetten bir şey indirmez. PowerShell "running scripts is disabled" derse
+`kurum-ajan.cmd` yazın. Komut penceresi açık kaldığı sürece çalışır; arayüz Edge penceresinde açılır.
+
+- **Güncelleme:** Kurum Ajan'ı kapatıp yeni `kurum-ajan.tgz` ile aynı komutu çalıştırın. Ayarlar ve sohbetler `%LOCALAPPDATA%\KurumAjan\veri`
+  klasöründedir; güncelleme ve kaldırma bunları silmez.
+- **Kaldırma:** `npm uninstall -g kurum-ajan`
+- **Dosya araması** ripgrep ister. VS Code kuruluysa onun içindeki kullanılır. Bulunamazsa `rg.exe` yolunu `OPENCODE_RIPGREP_PATH` ortam değişkenine yazın.
+- **Bu pakette yok:** terminal paneli ve Java kod zekâsı. Ajan komutları ve Maven testlerini yine çalıştırır.
+
+## Güvenlik incelemesi için
+
+- **Program içermez.** `.exe`, `.dll`, `.node` yoktur; bütün kod JavaScript ve WebAssembly'dir. Kurulu `node.exe` ile, yalnızca `127.0.0.1`
+  üzerinde ve her açılışta değişen parolayla çalışır.
+- **Ne yapabilir?** Projedeki dosyaları okur; varsayılan olarak onayla dosya değiştirir, kullanıcının yetkisiyle komut çalıştırır, Edge'i ve
+  masaüstünü kontrol eder. Yönetici `C:\ProgramData\kurum-ajan\izinli-adresler.json` ile kapatabilir:
+  `{"kapali": ["masaustu", "tarayici", "uzanti", "hicsorma"]}`.
+- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen adreslere. Telemetri ve güncelleme denetimi yoktur. Ajanın çalıştırdığı bir
+  program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
+- **LLM anahtarı** Windows DPAPI ile şifrelenir. Sohbetler ve denetim kaydı veri klasöründe şifresiz durur.

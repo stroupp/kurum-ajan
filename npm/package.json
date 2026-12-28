@@ -1,0 +1,13 @@
+{
+  "name": "kurum-ajan",
+  "version": "2.6.6-kurum.6",
+  "description": "Kurum içi LLM ile çalışan kodlama ve test otomasyonu ajanı",
+  "license": "MIT",
+  "homepage": "https://github.com/stroupp/kurum-ajan",
+  "repository": { "type": "git", "url": "git+https://github.com/stroupp/kurum-ajan.git", "directory": "npm" },
+  "type": "module",
+  "bin": { "kurum-ajan": "kurum-ajan.mjs" },
+  "files": ["kurum-ajan.mjs", "terminal-yok.cjs", "sunucu", "UCUNCU-TARAF-LISANSLARI.txt"],
+  "engines": { "node": ">=22.15" },
+  "os": ["win32"]
+}

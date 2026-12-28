@@ -251,3 +251,40 @@ dialog.soru p{margin:0;overflow-wrap:anywhere}
 .gorsel-soru{padding:0 12px 10px}
 .gorsel-soru p{margin:0 0 4px;color:var(--soluk)}
 .gorsel-soru .ekran{max-height:120px}
+
+.oto{display:grid;gap:16px}
+#otoBekleyen,#otoDurum{display:grid;gap:10px}
+#otoBekleyen{max-height:60vh;overflow:auto}
+#otoBekleyen code{justify-self:start}
+#otoBekleyen:empty,#otoDurum:empty{display:none}
+.akisSecim{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.akisSecim button{display:grid;gap:3px;text-align:left;padding:11px 14px;align-content:start}
+.akisSecim span,.akisSecim small{color:var(--soluk)}
+.akisSecim small{overflow-wrap:anywhere}
+.akisSecim [aria-checked=true]{border-color:var(--vurgu);background:var(--vurgu-acik);box-shadow:inset 0 0 0 1px var(--vurgu)}
+.ilerleme{display:flex;align-items:center;gap:12px;color:var(--soluk)}
+.ilerleme progress{flex:1;height:8px;accent-color:var(--vurgu)}
+.calisanIs::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--vurgu);margin-right:8px;animation:nabiz 1.2s infinite alternate}
+.otoModul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.otoModul li{display:flex;gap:8px;align-items:center}
+.otoModul li span{flex:1}
+.otoListe{display:grid;gap:8px}
+.otoListe>input{max-width:280px;border:1px solid var(--cizgi);background:var(--yuzey);border-radius:7px;padding:7px 10px}
+.kayit.duz{table-layout:auto}
+.kayit.duz th,.kayit.duz td{width:auto!important}
+.otoTablo td:first-child,.otoTablo th:first-child{width:30px!important}
+.otoTablo small{display:block;color:var(--soluk)}
+.otoTablo .tamam{color:var(--iyi)}
+.otoTablo .yok{color:var(--kotu)}
+.soluk{color:var(--soluk)}
+.bag{border:0;background:none;color:var(--vurgu);padding:0 0 0 8px;text-decoration:underline}
+#otoGunluk ol{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}
+#otoGunluk small{color:var(--soluk)}
+.otoForm{display:grid;gap:12px;max-width:760px}
+.otoForm h2{margin:12px 0 0;font-size:16px}
+.otoForm h2:first-child{margin-top:0}
+.otoForm .aciklama{margin:0}
+.otoForm input,.otoForm select{border:1px solid var(--cizgi);background:var(--yuzey);border-radius:7px;padding:8px 10px;width:100%;font-weight:400}
+.otoForm details .alanlar{margin-top:10px}
+.alanlar.iki{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.kaydir{max-height:60vh;overflow:auto}

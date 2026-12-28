@@ -215,6 +215,20 @@ export const probeFetch = async (url: string, init: RequestInit) => {
   return toLlm(new URL(url), methodOf(url, init), init.signal, () => native.fetch(url, { ...init, redirect: "error" }))
 }
 
+/** İç ağdaki bir uygulamanın sayfasını ya da dosyasını okur (test ortamına çıkan sürümü anlamak için). Yalnızca GET; yönlendirmenin her adımı denetlenir. */
+export const siteFetch = async (input: string, signal?: AbortSignal): Promise<Response> => {
+  let url = new URL(input)
+  for (let hop = 0; ; hop++) {
+    await verify(url, false)
+    const response = await native.fetch(url, { redirect: "manual", signal })
+    const location = REDIRECTS.has(response.status) ? response.headers.get("location") : null
+    const next = location ? URL.parse(location, url.href) : null
+    if (!next || hop >= 5) return response
+    await response.body?.cancel()
+    url = next
+  }
+}
+
 let installed = false
 
 /** Süreç başlarken bir kez çağrılır; `fetch` ve `WebSocket` kullanan bütün kodu kilide bağlar. */

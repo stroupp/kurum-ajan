@@ -160,6 +160,35 @@ Ajan görüntüyü `gorsel_incele` aracıyla göz modeline sorar, yanıtla işe 
 Projedeki resimleri de inceleyebilir: "target/screenshots altındaki son hata ekranını incele". Görüntüdeki her şey göz modelinin sunucusuna
 gider.
 
+## Test otomasyonu
+
+Bir React projesinin Selenide + Cucumber testlerini baştan yazar. Sol çubuktaki tüp simgesiyle açılır.
+
+1. UI projesini açın ve formda çalışma akışını seçin.
+2. Kaydedince UI kodu okunur ve sayfalar listelenir. İstemediklerinizin işaretini kaldırın, acil olanı **Öne al** ile başa alın.
+3. **Başlat**'a basın. Önce açılış ve giriş testi, sonra bütün sayfaların açılış testi, en son ana akışlar yazılır.
+
+| | Lokal | Test ortamı |
+| --- | --- | --- |
+| Uygulama nerede çalışır? | Bu bilgisayarda | Test ortamında |
+| Test-id'ler nereye eklenir? | **Ekle** derseniz UI klasörünüze; commit'i siz atarsınız | Kodun ayrı bir kopyasında modül başına bir dala |
+| Bitbucket'a ne gider? | Hiçbir şey | **Bitbucket'a gönder** derseniz yalnızca o dal |
+| Testler ne zaman koşar? | Hemen | Pull request birleşip sürüm ortama çıkınca. Bu arada testler yazılır ve derlenir |
+
+Akış istediğiniz zaman değişir; yazılmış testler yeniden yazılmaz, yeni akışta koşulur.
+
+- Program dağıtım başlatmaz, ana dallara göndermez. Test-id'lerin ortama çıktığını 5 dakikada bir sayfanın dosyalarına bakarak anlar;
+  **Ortama çıktı** ile siz de bildirebilirsiniz.
+- Gönderilecek dalda yalnızca test-id eklendiği her seferinde denetlenir; başka bir değişiklik varsa dal hazırlanmaz.
+- Ajan bu işte yalnızca `src/test` altına yazar; komut satırı, tarayıcı ve masaüstü kapalıdır.
+- Bir sayfa, testi programın kendi koşusunda geçince tamam sayılır. Geçmeyen ya da uygulama hatası bulunan sayfa size bırakılır.
+- Geçen her sayfa test projesine yerel olarak commit edilir. Yeni kurulan projede depo kendiliğinden açılır; `main` ya da `develop` gibi bir
+  daldaysanız önce yerel `otomasyon/testler` dalına geçilir. Testler hiçbir yere gönderilmez.
+- İlerleme test projesindeki `otomasyon/plan.json` dosyasındadır; kapatıp açınca kaldığı sayfadan sürer.
+
+Gerekenler: Java 17+, Maven, kurumun Maven deposuna erişim ve tarayıcınızla aynı sürümde sürücü (`msedgedriver.exe`). Yolları formun
+**Gelişmiş** bölümündedir. Test kullanıcısının parolası şifreli saklanır; modele ve koda yazılmaz.
+
 ## İzin düzeyleri
 
 Ayarlar → İzinler:

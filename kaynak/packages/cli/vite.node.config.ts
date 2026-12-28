@@ -24,14 +24,15 @@ function rawTextPlugin(modelsSnapshot?: string): Plugin {
   }
 }
 
-/** Kurum sürümü: Edge uzantısının dosyaları (js, json, html) metin olarak gömülür; Vite'ın kendi işleyicileri devreye girmez. */
+/** Kurum sürümü: Edge uzantısının ve test kitinin dosyaları metin olarak gömülür; Vite'ın kendi işleyicileri devreye girmez. */
 function kurumTextPlugin(): Plugin {
   const prefix = "\0kurum-metin:"
   return {
     name: "kurum:text",
     enforce: "pre",
     resolveId(source, importer) {
-      if (importer && /\/kurum-uzanti\/[^/]+$/.test(source)) return `${prefix}${path.resolve(path.dirname(importer), source)}.mjs`
+      if (importer && (/\/kurum-uzanti\/[^/]+$/.test(source) || (source.startsWith("./") && /[\\/]test-kiti[\\/]dosyalar\.ts$/.test(importer))))
+        return `${prefix}${path.resolve(path.dirname(importer), source)}.mjs`
     },
     async load(id) {
       if (id.startsWith(prefix)) return `export default ${JSON.stringify(await readFile(id.slice(prefix.length, -4), "utf8"))}`

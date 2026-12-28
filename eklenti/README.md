@@ -20,7 +20,9 @@ Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ajanı. OpenCode 2.6.6'
   modeline gönderilir. Göz modeli, kullanıcının girdiği LLM sunucusunun kendi listesinden bulunur; `kapali` içinde `gorsel` varsa aranmaz.
 - **"Hiç sorma" izin düzeyi** (varsayılan kapalı) bütün onayları kaldırır; dışa aktarım yasakları ve ağ kilidi sürer. Kapatmak için `kapali`
   listesine `hicsorma` ekleyin.
-- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM ve MCP adreslerine. Telemetri, güncelleme denetimi ve dış model
+- **Test otomasyonu** yalnızca kullanıcı başlatınca çalışır. UI deposuna, kullanıcının **Bitbucket'a gönder** onayıyla ve yalnızca
+  `otomasyon/test-id-<modül>` adlı dalı gönderir; o dalda test-id dışında değişiklik olamaz. Testler için projenin Maven'ı ve görünmez bir tarayıcı çalışır.
+- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM, MCP, test ortamı ve Git adreslerine. Telemetri, güncelleme denetimi ve dış model
   listesi yoktur. Ajanın çalıştırdığı bir program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
 - **Anahtar** VS Code'un gizli kasasında saklanır. Sohbetler, okunan dosya parçaları ve denetim kaydı VS Code'un bu eklentiye ayırdığı veri
   klasöründe şifresiz durur.

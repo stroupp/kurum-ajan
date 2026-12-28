@@ -52,6 +52,7 @@ export const ayarAc = dene(async (hedef) => {
   d.sayfa = "ayar"
   // Ayarlar geniş alan ister; düzenleyici o sırada gizlenir.
   document.body.classList.add("ayarda")
+  $("#otomasyon").setAttribute("aria-pressed", "false")
   await durumYukle()
   await ciz()
 })

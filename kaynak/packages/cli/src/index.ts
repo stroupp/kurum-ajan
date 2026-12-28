@@ -49,6 +49,8 @@ if (process.env.KURUM_KASA === "vscode") {
   delete process.env.ELECTRON_RUN_AS_NODE
   process.on("disconnect", () => process.exit(0))
 }
+// npm paketi: başlatıcı kapanırsa sunucu arkada kalmaz.
+if (process.env.KURUM_PAKET === "npm") process.on("disconnect", () => process.exit(0))
 
 // Çift tıklayınca web arayüzü açılır; terminal arayüzü için `kurum-ajan tui`.
 if (process.argv.length === 2) {

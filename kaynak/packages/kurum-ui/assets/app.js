@@ -1,5 +1,6 @@
 import { $, api, bildir, d, dene, el, giris, girisVar, konum, markdown, metinSor, onay, seciliModel } from "./ortak.js"
 import { ayarAc, bagla, durumYukle } from "./ayar.js"
+import { otomasyonAc, otomasyonKur } from "./otomasyon.js"
 import { ac, cikabilir, hepsiniKaydet, kirliler, kur, panelAc, projeDegisti } from "./ide.js"
 import { javaBirak, javaKur } from "./java.js"
 import { terminalBirak, terminalHatirla, terminalKur } from "./terminal.js"
@@ -359,7 +360,8 @@ function yanCiz() {
   $("#proje").title = d.klasor || "Proje klasörünü seçin"
   $("#yeni").disabled = !d.klasor
   // Ayarlar sayfası geniş alan ister; düzenleyici o sırada gizlenir.
-  document.body.classList.toggle("ayarda", d.sayfa === "ayar")
+  document.body.classList.toggle("ayarda", d.sayfa !== "sohbet")
+  $("#otomasyon").setAttribute("aria-pressed", String(d.sayfa === "otomasyon"))
   $("#oturumlar").replaceChildren(...(d.oturumlar.length
     ? d.oturumlar.map((o) => el("button", {
         class: d.calisan.has(o.id) ? "calisan" : "",
@@ -648,6 +650,28 @@ async function farkAc() {
     el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
   kutu.showModal()
 }
+/** Proje klasörünü değiştirir. `yerinde`: açık sayfa (örneğin test otomasyonu) kalsın. */
+async function klasorSec(yol, yerinde = false) {
+  if (yol !== d.klasor && !(await cikabilir())) return false
+  const farkli = yol !== d.klasor
+  if (farkli) {
+    terminalBirak()
+    javaBirak()
+  }
+  d.klasor = yol
+  localStorage.setItem("kurum-klasor", yol)
+  hatirla({ klasor: yol, oturum: "" })
+  d.oturumlar = []
+  await Promise.all([oturumlariYukle(), ajanlariYukle(), komutlariYukle()])
+  const sayfa = d.sayfa
+  if (yerinde) {
+    d.secili = null
+    d.sayfa = sayfa
+    ciz()
+  } else yeniSohbet()
+  if (farkli) await projeDegisti()
+  return true
+}
 const klasorAc = dene(async (yol = d.klasor) => {
   const kutu = $("#klasor")
   let v
@@ -658,20 +682,7 @@ const klasorAc = dene(async (yol = d.klasor) => {
     v = await api("GET", "/api/kurum/klasor")
   }
   const sec = dene(async () => {
-    if (v.path !== d.klasor && !(await cikabilir())) return
-    const farkli = v.path !== d.klasor
-    if (farkli) {
-      terminalBirak()
-      javaBirak()
-    }
-    d.klasor = v.path
-    localStorage.setItem("kurum-klasor", v.path)
-    hatirla({ klasor: v.path, oturum: "" })
-    kutu.close()
-    d.oturumlar = []
-    await Promise.all([oturumlariYukle(), ajanlariYukle(), komutlariYukle()])
-    yeniSohbet()
-    if (farkli) await projeDegisti()
+    if (await klasorSec(v.path)) kutu.close()
   })
   const yolGirdi = el("input", {
     value: v.path, "aria-label": "Klasör yolu", placeholder: "C:\\projeler\\uygulama",
@@ -697,6 +708,10 @@ async function baslat() {
   $("#proje").onclick = () => klasorAc()
   $("#yeni").onclick = yeniSohbet
   $("#ayarlar").onclick = () => (d.sayfa === "ayar" ? sohbeteDon() : ayarAc())
+  $("#otomasyon").onclick = () => (d.sayfa === "otomasyon" ? sohbeteDon() : otomasyonAc())
+  otomasyonKur({
+    donus: sohbeteDon, oturumAc, klasorSec, farkGorunumu: fark,
+  })
   kur()
   terminalKur()
   javaKur()
@@ -714,6 +729,7 @@ async function baslat() {
     return oturumYok()
   }
   document.title = $(".marka strong").textContent = d.durum.ad
+  $("#terminalDugme").hidden = d.durum.terminal === false
   // Bağlantı noktası değişse de son klasör ve sohbet sunucuda durur.
   d.klasor ||= d.durum.ayar.son.klasor ?? ""
   try {

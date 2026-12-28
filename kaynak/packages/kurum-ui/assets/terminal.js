@@ -1,5 +1,5 @@
 // Alt bölümdeki terminal. Sekmeler sunucuda yaşar: sayfa yenilense de çalışan komut ve çıktısı kaybolmaz.
-import { $, api, d, dene, el, konum } from "./ortak.js"
+import { $, api, bildir, d, dene, el, konum } from "./ortak.js"
 import { acik, goster, yenileSonra } from "./ide.js"
 
 const uclar = new Map()
@@ -107,6 +107,7 @@ function ciz() {
 }
 
 export const terminalGoster = dene(async (goster_) => {
+  if (goster_ && d.durum?.terminal === false) return bildir("Terminal paneli npm kurulumunda yok.")
   if (goster_ && !d.klasor) throw new Error("Önce bir proje klasörü seçin.")
   $("#terminal").hidden = $("#tutamacTerminal").hidden = !goster_
   $("#terminalDugme").setAttribute("aria-pressed", String(goster_))

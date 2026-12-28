@@ -25,3 +25,7 @@ node_modules/
 /test/**/target/
 /eklenti/sunucu/
 /eklenti/*.vsix
+/npm/sunucu/
+/npm/*.tgz
+/npm/LICENSE
+/npm/UCUNCU-TARAF-LISANSLARI.txt

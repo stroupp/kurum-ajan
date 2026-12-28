@@ -230,6 +230,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             )
       }
       const url = HttpServer.formatAddress(server.address)
+      Kurum.listening(url, password)
       if (foreground) Kurum.openWindow(url)
       console.log(options.mode === "stdio" ? JSON.stringify({ url }) : `server listening on ${url}`)
       if (foreground && !environmentPassword && process.env.KURUM_PENCERE !== "1") console.log(`server password ${password}`)

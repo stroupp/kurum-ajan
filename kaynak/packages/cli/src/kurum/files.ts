@@ -233,6 +233,24 @@ export async function gitState(root: string) {
 }
 
 /** Yalnızca seçilen dosyaları commit eder; önceden hazırlanmış başka dosyalar commit'e karışmaz. */
+const DAL = "otomasyon/testler"
+/**
+ * Otomatik commit'ler ana dallara düşmesin: uzak deposu olan projede böyle bir daldaysa yerel yeni bir dala geçer.
+ * Dal her zaman bulunulan commit'ten açılır, bu yüzden hiçbir dosya değişmez.
+ */
+export async function testBranch(root: string) {
+  const text = async (...args: string[]) => (await git(root, args)).toString("utf8").trim()
+  const current = await text("branch", "--show-current")
+  if (!/^(main|master|dev|develop|development|test|uat|prod|production|release.*)$/i.test(current) || !(await text("remote"))) return
+  const names = (await text("branch", "--format=%(refname:short)", "--list", `${DAL}*`)).split(/\r?\n/)
+  let name = DAL
+  for (let i = 2; names.includes(name); i++) name = `${DAL}-${i}`
+  await git(root, ["switch", "-q", "-c", name])
+  return { once: current, dal: name }
+}
+
+export const init = (root: string) => git(root, ["init", "-q", "-b", "main"])
+
 export async function commit(root: string, files: readonly string[], message: string) {
   if (!message.trim()) throw new FileError("Commit mesajı yazın.")
   if (files.length === 0) throw new FileError("En az bir dosya seçin.")

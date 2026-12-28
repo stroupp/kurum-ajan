@@ -10,21 +10,25 @@ The interface and documentation are in Turkish.*
 
 ## İndirme
 
-İki biçimi vardır; ikisi de aynı ajan ve aynı arayüzdür.
+Üç biçimi vardır; ajan ve arayüz aynıdır.
 
-| | VS Code eklentisi | Taşınabilir program |
-| --- | --- | --- |
-| Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/latest/download/KurumAjan-tasinabilir.zip) (216 MB) |
-| İçinde `.exe` | Yok; VS Code'un kendi bileşenlerini kullanır | Var, imzasız |
-| Java hata işaretleme | VS Code'un Java eklentisiyle | Dahil |
+| | VS Code eklentisi | npm paketi | Taşınabilir program |
+| --- | --- | --- | --- |
+| Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [kurum-ajan.tgz](../../releases/latest/download/kurum-ajan.tgz) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/download/v2.6.6-kurum.5/KurumAjan-tasinabilir.zip) (216 MB, önceki sürüm: 2.6.6-kurum.5) |
+| Gereken | VS Code 1.101+ | Node.js 22.15+ | Yok |
+| İçinde `.exe` | Yok | Yok | Var, imzasız |
+| Java hata işaretleme | VS Code'un Java eklentisiyle | Yok | Dahil |
+| Terminal paneli | Var | Yok | Var |
 
 **Eklenti:** VS Code'da **Extensions → … → Install from VSIX…** Güvenlik incelemesi için notlar: [eklenti/README.md](eklenti/README.md).
-Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın.
 
-**Taşınabilir program:** Zip'i bir klasöre açın ve `kurum-ajan.exe`'yi çalıştırın.
-Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata çözümleri: [paket/OKUBENI.md](paket/OKUBENI.md).
+**npm paketi:** İndirdiğiniz klasörde `npm install -g .\kurum-ajan.tgz`, sonra `kurum-ajan`. Kurarken internetten bir şey indirmez.
+Ayrıntılar ve güvenlik notları: [npm/README.md](npm/README.md).
 
-`.exe` imzasızdır; SmartScreen veya AppLocker engelleyebilir.
+**Taşınabilir program:** Zip'i bir klasöre açın ve `kurum-ajan.exe`'yi çalıştırın. `.exe` imzasızdır; SmartScreen veya AppLocker engelleyebilir.
+
+Hiçbiri yönetici yetkisi istemez. Kurumunuzun yazılım onayı gerekiyorsa kurmadan önce alın. Kullanım, kısayollar, yönetici ayarları ve hata
+çözümleri: [paket/OKUBENI.md](paket/OKUBENI.md).
 
 ## Neler yapar?
 
@@ -36,6 +40,8 @@ Yönetici yetkisi gerekmez. Kullanım, kısayollar, yönetici ayarları ve hata 
   ikinci bir kurum içi modelle görür. Edge ve masaüstü her kullanımda onay ister.
 - **Görsel inceleme:** sohbete yapıştırılan ekran görüntüsünü görsel okuyabilen ikinci model inceler, ana model yanıtla işe devam eder.
   Bu model, girdiğiniz sunucunun listesinden kendiliğinden bulunup eklenir.
+- **Test otomasyonu:** React projesinin sayfalarını koddan bulur, eksik test-id'leri onayınızla ekler, Selenide + Cucumber testlerini sayfa
+  sayfa yazıp koşar. Uygulama kendi bilgisayarınızda ya da test ortamında olabilir; akışı siz seçersiniz.
 - **Sunucu kurallarına uyar:** eş zamanlı istek sınırı vardır; 429 gelince 1, 3, sonra 10'ar dakika bekler ve işi kendisi sürdürür.
 - **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
 
@@ -55,6 +61,7 @@ Testler sahte bir LLM sunucusuyla yapılır. Kendi modelinizle denemeden önce u
 | --- | --- |
 | `kaynak/` | OpenCode kaynağı ve değişiklikler. Eklenen kod `packages/*/src/kurum`, `packages/kurum-ui` ve `packages/kurum-uzanti` altındadır. |
 | `eklenti/` | VS Code eklentisi. `eklenti\paketle.cmd` sunucuyu tek JavaScript dosyasına derler ve `.vsix` üretir. |
+| `npm/` | npm paketi. `npm\paketle.cmd`, eklentiyle aynı sunucudan `kurum-ajan.tgz` üretir. |
 | `paket/` | Zip'e giren belgeler; derlenen `.exe` de buraya yazılır. |
 | `tools/` | Bun, düzenleyici paketleme ve Java desteği hazırlama betikleri. |
 | `test/` | Uçtan uca testler ve sahte LLM sunucusu. |
@@ -106,10 +113,14 @@ node test\ajan-yetenek.cjs
 node test\gorus.cjs
 node test\hicsorma.cjs
 node test\gorsel-incele.cjs
+node test\npm-paket.cjs
+node test\otomasyon.cjs lokal <kit klasörü>
+node test\otomasyon.cjs ortam <kit klasörü>
 bun run test\izin.ts
 ```
 
-Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın.
+Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın. Kurulu npm paketi için
+`KURUM_NPM` değişkenine paketteki `kurum-ajan.mjs` yolunu verip `npm-kip.cjs` kullanın.
 
 ## Lisans
 

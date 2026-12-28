@@ -3,6 +3,7 @@ export * as Kurum from "./api"
 import { EdgeBridge } from "@opencode/core/kurum/edge-bridge"
 import { Eye } from "@opencode/core/kurum/eye"
 import { ImageTool } from "@opencode/core/kurum/image-tool"
+import { Kit } from "@opencode/core/kurum/kit"
 import { Java } from "@opencode/core/kurum/java"
 import { Audit } from "@opencode/util/kurum/audit"
 import { Browsers } from "@opencode/util/kurum/browsers"
@@ -22,6 +23,7 @@ import { Redacted } from "effect"
 import { MODES, gozSablonu, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
 import { extensionFolder } from "./extension"
 import { ProjectFiles } from "./files"
+import { Otomasyon } from "./otomasyon"
 import { findEye, probe } from "./probe"
 import { Setup } from "./setup"
 import { Baslat } from "./start"
@@ -101,6 +103,34 @@ function mcpList(config: Json) {
       disabled: server.disabled === true,
     }
   })
+}
+
+const existingFolder = (folder: string) => {
+  if (!folder || !path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Refused("Önce bir proje klasörü seçin.")
+  return folder
+}
+
+const defaultModel = () => {
+  const models = list(readConfig())
+  return models.find((item) => item.default) ?? models[0]
+}
+
+/** Sunucu dinlemeye başlayınca: test otomasyonu kendi API'sine bu adresten ulaşır. */
+export const listening = (url: string, password: string) =>
+  Otomasyon.bagla(url.replace(/\/\/(0\.0\.0\.0|\[::\])/, "//127.0.0.1").replace(/\/$/, ""), password, defaultModel)
+
+/** Test kitinin model isteği: seçili modele, uygulamanın istek sırasından ve anahtarıyla gider. */
+async function kitLlm(body: Json) {
+  const model = defaultModel()
+  if (!model) throw new Refused("LLM eklenmemiş.", 503)
+  const response = await fetch(`${model.baseURL.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(model.headers as Record<string, string>) },
+    body: JSON.stringify({ model: model.model, messages: body.messages, temperature: 0, max_tokens: Math.max(4096, Number(body.max_tokens) || 0), ...thinkingBody("low") }),
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!response.ok) throw new Refused(`LLM sunucusu ${response.status} döndürdü.`, response.status)
+  return response.json()
 }
 
 /** Düzenleyicinin dil sunucusundan isteyebileceği işlemler; hepsi okur ya da değişikliği yanıt olarak döndürür. */
@@ -416,6 +446,10 @@ export function handler(options: { readonly password: string }) {
             reopen()
             return reply({ ok: true })
           }
+          if (route === "POST kit-llm/chat/completions") {
+            if (request.headers.authorization !== `Bearer ${Kit.gecit.anahtar}`) return reply({ error: "Oturum gerekli." }, 401)
+            return reply(await kitLlm(body))
+          }
           if (!authorized(request, options.password)) return reply({ error: "Oturum gerekli." }, 401)
           const q = (name: string) => url.searchParams.get(name) ?? ""
           switch (route) {
@@ -451,6 +485,7 @@ export function handler(options: { readonly password: string }) {
                 ayar: Settings.get(),
                 java: Java.supportFolder() !== undefined,
                 eklenti: process.env.KURUM_KASA === "vscode",
+                terminal: process.env.KURUM_PAKET !== "npm",
                 kapali: managed.kapali,
                 zorunlu: managed.zorunlu,
                 adimlar: Setup.last(),
@@ -595,6 +630,12 @@ export function handler(options: { readonly password: string }) {
               if (!/^[\w-]+\.png$/.test(name) || !fs.existsSync(file)) throw new Refused("Görüntü yok.", 404)
               return HttpServerResponse.uint8Array(fs.readFileSync(file), { contentType: "image/png", headers: { "cache-control": "private, max-age=3600" } })
             }
+            case "GET otomasyon":
+              return reply(Otomasyon.durum(existingFolder(q("klasor"))))
+            case "PUT otomasyon":
+              return reply(await Otomasyon.ayarla(body))
+            case "POST otomasyon":
+              return reply(await Otomasyon.islem(body))
             case "POST java":
               return reply(await java(body))
             case "GET java/olaylar":
