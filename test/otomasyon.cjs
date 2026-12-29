@@ -10,7 +10,7 @@ const git = (cwd, ...a) => { const r = spawnSync("git", ["-c", "user.name=Deneme
 // KURUM_RESIM=<klasör> verilirse ekran görüntüleri oraya yazılır.
 const RESIM = process.env.KURUM_RESIM, resim = async (ad, koyu) => { if (RESIM && edge) await edge.resim(path.join(RESIM, `${MOD}-${ad}.png`), koyu) }
 // Ekranda konsol penceresi çıkarsa kullanıcı rahatsız olur; bütün deneme boyunca izlenir.
-const PEN = path.join(K, "pencere.txt"), gozcu = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "pencere-izle.ps1"), "-Saniye", "430", "-Cikti", PEN], { windowsHide: true, stdio: "ignore" })
+const PEN = path.join(K, "pencere.txt"), gozcu = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "pencere-izle.ps1"), "-Saniye", "430", "-Cikti", PEN, "-Kok", String(process.pid)], { windowsHide: true, stdio: "ignore" })
 let edge, hata = 0
 const ok = (n, c, x = "") => { console.log(c ? "  ✓" : "  ✗ HATA", n, c ? "" : (typeof x === "string" ? x : JSON.stringify(x) ?? "").slice(0, 1500)); if (!c) hata++ }
 const sl = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -133,8 +133,17 @@ setTimeout(() => { console.log("toplam süre doldu", JSON.stringify(sonDurum.sur
   x = await bekle((y) => durunca(y) && y.plan.sayfalar.length > 0, 60)
   ok("dört sayfa bulundu", x.plan.sayfalar.map((y) => y.ad).sort().join() === "accounts,cards,profile,transfer", x.plan.sayfalar)
   ok("test-id'si hazır sayfalar önde", x.plan.sayfalar.slice(0, 2).every((y) => y.id.eklenebilir === 0) && sayfa(x, "cards").id.eklenebilir > 3, x.plan.sayfalar.map((y) => [y.ad, y.id]))
-  await edge.js('const b=[...document.querySelectorAll(".otoTablo .bag")].find((y)=>/accounts/.test(y.ariaLabel)||/profile/.test(y.ariaLabel));b.click()'); await sl(1500)
+  await edge.js('const b=[...document.querySelectorAll(".otoTablo .bag")].find((y)=>/öne al/.test(y.ariaLabel));b.click()'); await sl(1500)
   const ilk = (await durum()).plan.sayfalar[0].ad; ok("öne alınan sayfa başa geçti", ilk !== x.plan.sayfalar[0].ad, ilk); await islem("one-al", { ad: "accounts" })
+  // Koddan yanlış ya da hiç bulunamayan sayfa: adres elle düzeltilir, sayfa elle eklenir; ikisi de yeniden bulmada korunur.
+  r = await islem("adres", { ad: "cards", rota: "cards" }); ok("geçersiz adres reddedildi", r.s === 400, r)
+  r = await islem("sayfa-ekle", { dosya: "../disarida.jsx", rota: "/x" }); ok("projede olmayan sayfa reddedildi", r.s === 400, r)
+  await islem("adres", { ad: "cards", rota: "/cards?sekme=1" }); await edge.js(`[...document.querySelectorAll("#oto button")].find((b)=>b.textContent==="Sayfa ekle").click()`)
+  await edge.js(`const g=document.querySelectorAll("#klasor input");g[0].value="src/mfe/cards/LimitField.jsx";g[1].value="/kart/alan"`); await resim("2-sayfa-ekle"); await edge.js(`document.querySelector("#klasor form").requestSubmit()`)
+  ok("sayfa ekrandan eklendi", await edge.bekle('[...document.querySelectorAll(".otoTablo tbody tr")].some((s)=>/limit-field/.test(s.innerText)&&/kart.alan/.test(s.innerText))', 20), await edge.js('return document.querySelector("#klasor").innerText+"|"+document.querySelector("#bildirim").textContent'))
+  await islem("kesfet"); x = await bekle(durunca, 60); ok("elle verilenler korundu", sayfa(x, "cards").rota === "/cards?sekme=1" && sayfa(x, "limit-field")?.modul === "kart" && sayfa(x, "limit-field").id.toplam > 0 && x.plan.sayfalar.length === 5, x.plan.sayfalar)
+  await islem("adres", { ad: "cards", rota: "/cards" }); await edge.bekle('[...document.querySelectorAll(".bag")].some((b)=>b.textContent==="Kaldır")', 10); await edge.js(`[...document.querySelectorAll(".bag")].find((b)=>b.textContent==="Kaldır").click()`); await sl(1200)
+  x = await durum(); ok("elle eklenen sayfa kaldırıldı", x.plan.sayfalar.length === 4 && sayfa(x, "cards").rota === "/cards", x.plan.sayfalar.map((y) => [y.ad, y.rota]))
   const uiOnce = git(UI, "status", "--porcelain")
   await edge.tikla("Başlat"); ok("başladı", await edge.bekle('document.querySelector("#otoDurum .calisanIs")'), edge.hatalar); setTimeout(() => resim("3-calisiyor").catch(() => {}), 6000)
   if (MOD === "lokal") {

@@ -4,10 +4,13 @@ import { EdgeBridge } from "@opencode/core/kurum/edge-bridge"
 import { Eye } from "@opencode/core/kurum/eye"
 import { ImageTool } from "@opencode/core/kurum/image-tool"
 import { Kit } from "@opencode/core/kurum/kit"
+import { ProjectConfig } from "@opencode/core/kurum/project-config"
+import { Veri } from "@opencode/core/kurum/veri"
 import { Java } from "@opencode/core/kurum/java"
 import { Audit } from "@opencode/util/kurum/audit"
 import { Browsers } from "@opencode/util/kurum/browsers"
 import { Egress } from "@opencode/util/kurum/egress"
+import { Gizli } from "@opencode/util/kurum/gizli"
 import { Memory } from "@opencode/util/kurum/memory"
 import { Settings } from "@opencode/util/kurum/settings"
 import { Keys } from "@opencode/util/kurum/keys"
@@ -22,6 +25,8 @@ import { ServerAuth } from "@opencode/server/auth"
 import { Redacted } from "effect"
 import { MODES, gozSablonu, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
 import { extensionFolder } from "./extension"
+import { Haber } from "./haber"
+import { KullanimRaporu } from "./kullanim"
 import { ProjectFiles } from "./files"
 import { Otomasyon } from "./otomasyon"
 import { findEye, probe } from "./probe"
@@ -491,6 +496,8 @@ export function handler(options: { readonly password: string }) {
                 adimlar: Setup.last(),
               })
             }
+            case "GET haber":
+              return reply(Haber.sonrakiler(q("son") ? Number(q("son")) : undefined))
             case "POST kod":
               // VS Code eklentisi arayüzü bu tek kullanımlık kodla açar.
               return reply({ kod: issueCode() })
@@ -630,6 +637,28 @@ export function handler(options: { readonly password: string }) {
               if (!/^[\w-]+\.png$/.test(name) || !fs.existsSync(file)) throw new Refused("Görüntü yok.", 404)
               return HttpServerResponse.uint8Array(fs.readFileSync(file), { contentType: "image/png", headers: { "cache-control": "private, max-age=3600" } })
             }
+            case "GET veritabani": {
+              const { kaynaklar, ...genel } = Veri.oku()
+              return reply({ ...genel, bulunan: { surucu: Veri.surucuBul(), java: Veri.javaBul() }, kaynaklar: kaynaklar.map((k) => ({ ...k, parola: Keys.has(Veri.parolaAdi(k)) })) })
+            }
+            case "PUT veritabani":
+              Veri.genelKaydet({ tns: String(body.tns ?? "").trim(), surucu: String(body.surucu ?? "").trim(), java: String(body.java ?? "").trim() })
+              return reply({ ok: true })
+            case "PUT veritabani-kaynak":
+              try {
+                await Veri.kaydet({ ad: String(body.ad ?? ""), adres: String(body.adres ?? ""), sema: String(body.sema ?? ""), kullanici: String(body.kullanici ?? "") }, body.eski ? String(body.eski) : undefined, body.parola ? String(body.parola) : undefined, body.eminim === true)
+              } catch (error) {
+                if (error instanceof Veri.UretimError) return reply({ uretim: error.message })
+                throw error
+              }
+              return reply({ ok: true })
+            case "DELETE veritabani-kaynak":
+              await Veri.sil(String(body.ad))
+              return reply({ ok: true })
+            case "POST veritabani-dene":
+              return reply(await Veri.dene(Veri.kaynak(String(body.ad))))
+            case "GET proje-ayari":
+              return reply({ yoksayilan: ProjectConfig.ignored(existingFolder(q("klasor"))) })
             case "GET otomasyon":
               return reply(Otomasyon.durum(existingFolder(q("klasor"))))
             case "PUT otomasyon":
@@ -660,6 +689,38 @@ export function handler(options: { readonly password: string }) {
               return reply(await ProjectFiles.committed(q("klasor"), q("yol")))
             case "POST commit":
               return reply(await ProjectFiles.commit(String(body.klasor), Array.isArray(body.dosyalar) ? body.dosyalar.map(String) : [], String(body.mesaj ?? "")))
+            case "GET kullanim":
+              return reply(await KullanimRaporu.hazirla(Number(q("gun"))))
+            case "POST kullanim": {
+              const report = await KullanimRaporu.hazirla(Number(body.gun))
+              return reply({ dosya: KullanimRaporu.kaydet(report.html, report.gun) })
+            }
+            case "POST disa-aktar": {
+              const result = Gizli.disari(String(body.metin ?? ""))
+              if (typeof body.ad !== "string") return reply(result)
+              const slug = body.ad.toLocaleLowerCase("tr").replace(/[^a-z0-9çğıöşü]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "sohbet"
+              const stamp = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16).replace("T", "-").replace(":", "")
+              const file = path.join(Settings.root(), "disa-aktarilan", `${slug}-${stamp}.${["html", "md"].includes(String(body.uzanti)) ? String(body.uzanti) : "txt"}`)
+              // BOM: Not Defteri ve Word Türkçe harfleri doğru açsın.
+              Settings.writeAtomic(file, `\uFEFF${result.metin}`)
+              return reply({ dosya: file })
+            }
+            case "GET degisiklikler": {
+              const session = `/api/session/${encodeURIComponent(q("oturum"))}`
+              const ask = async (order: string) => (await Otomasyon.cagir("GET", `${session}/message?type=user&limit=1&order=${order}`)).data[0]?.id as string | undefined
+              const [first, last] = [await ask("asc"), await ask("desc")]
+              if (!first || !last) return reply([])
+              const files = await Otomasyon.cagir("GET", `${session}/diff?from=${first}&to=${last}`)
+                // Sohbet başka klasöre taşındıysa bütünü karşılaştırılamaz; son mesajın değişiklikleri kalır.
+                .catch(() => Otomasyon.cagir("GET", `${session}/diff`))
+              return reply(await ProjectFiles.sinceStart(existingFolder(q("klasor")), files.data))
+            }
+            case "POST parca": {
+              const yon = body.yon === "ileri" ? "ileri" : "geri"
+              const result = ProjectFiles.applyPatch(String(body.klasor ?? ""), String(body.dosya ?? ""), String(body.yama ?? ""), String(body.durum ?? "modified"), yon)
+              Audit.write("geri-al", { dosya: String(body.dosya), yon })
+              return reply(result)
+            }
             case "POST geridondur":
               return reply(await ProjectFiles.restore(String(body.klasor), String(body.yol)))
             case "GET klasor":

@@ -8,6 +8,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { dosyalar, surum } from "./test-kiti/dosyalar.js"
 import { Java } from "./java.js"
+import { Veri } from "./veri.js"
 
 /**
  * Gömülü test otomasyonu kiti (Selenide + Cucumber). Betikler `veri/test-kiti` altından, uygulamanın kendi çalışma
@@ -33,7 +34,13 @@ export interface Proje {
   readonly maven: string
   readonly mavenAyar: string
   readonly kullanici: string
-  readonly derinlik: "acilis" | "ana"
+  readonly derinlik: "acilis" | "ana" | "kural"
+  /** Testlerin ve ajanın okuyabileceği veritabanları (veri.ts içindeki adlar). */
+  readonly kaynaklar: readonly string[]
+  /** İş kurallarının okunduğu sunucu kodu: klasör ya da Git adresi ("adres#dal"). */
+  readonly sunucu: { readonly bff: string; readonly be: string }
+  /** Kendiliğinden başlama: saatler "SS:DD", günler 1 (pazartesi) - 7. */
+  readonly zaman: { readonly acik: boolean; readonly basla: string; readonly bitir: string; readonly gunler: readonly number[] }
 }
 
 export const bosProje = (test: string): Proje => ({
@@ -50,6 +57,9 @@ export const bosProje = (test: string): Proje => ({
   mavenAyar: "",
   kullanici: "",
   derinlik: "ana",
+  kaynaklar: [],
+  sunucu: { bff: "", be: "" },
+  zaman: { acik: false, basla: "20:00", bitir: "07:00", gunler: [1, 2, 3, 4, 5] },
 })
 
 const settingsFile = () => path.join(Settings.directory(), "otomasyon.json")
@@ -69,12 +79,13 @@ export function proje(folder: string): Proje | undefined {
   const found = readAll()[key(folder)]
   if (!found) return
   const empty = bosProje(found.test)
-  return { ...empty, ...found, lokal: { ...empty.lokal, ...found.lokal }, ortam: { ...empty.ortam, ...found.ortam } }
+  return { ...empty, ...found, lokal: { ...empty.lokal, ...found.lokal }, ortam: { ...empty.ortam, ...found.ortam }, sunucu: { ...empty.sunucu, ...found.sunucu }, zaman: { ...empty.zaman, ...found.zaman } }
 }
+export const projeler = () => Object.values(readAll()).map((item) => proje(item.test)!)
 
 /** Açık klasör test projesi ya da onun UI projesi olabilir. */
 export const projeBul = (folder: string) =>
-  proje(folder) ?? Object.values(readAll()).map((item) => proje(item.test)!).find((item) => path.isAbsolute(item.ui) && key(item.ui) === key(folder))
+  proje(folder) ?? projeler().find((item) => path.isAbsolute(item.ui) && key(item.ui) === key(folder))
 
 export function kaydet(value: Proje) {
   Settings.writeAtomic(settingsFile(), JSON.stringify({ ...readAll(), [key(value.test)]: value }, null, 2) + "\n")
@@ -126,6 +137,10 @@ export function bulunan() {
   }
 }
 
+/** Kit sunucu kodunu klasörden okur ya da adresi verilen deponun kendi kopyasını alır. */
+const sunucuKodu = (value: Proje) =>
+  Object.fromEntries((["bff", "be"] as const).map((name) => [`HEAL_${name.toUpperCase()}_${path.isAbsolute(value.sunucu[name]) ? "ROOT" : "REPO"}`, value.sunucu[name]]))
+
 async function ortam(value: Proje, uiKok: string): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...process.env }
   // Uygulamanın kendi sırları test sürecine geçmez.
@@ -146,6 +161,8 @@ async function ortam(value: Proje, uiKok: string): Promise<NodeJS.ProcessEnv> {
     HEAL_LLM_ENDPOINT: gecit.adres,
     HEAL_LLM_API_KEY: gecit.adres ? gecit.anahtar : "",
     HEAL_LLM_MODEL: "kurum",
+    ...(await Veri.ortam(value.kaynaklar)),
+    ...sunucuKodu(value),
   }
   for (const [name, item] of Object.entries(filled)) if (item) env[name] = item
   // Selenium kullanım bildirimi göndermesin ve sürücüyü internette aramasın.
@@ -222,7 +239,9 @@ export function ekranlar(value: Proje) {
   return fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => name.endsWith(".json")).sort() : []
 }
 
-export function ekran(value: Proje, name: string, sinir = 14_000) {
+const MENU = /^(?:nav|aside)$|^(?:navigation|menubar|menu|tree)$/
+/** `menu`: uzun gezinme menüleri de yazılsın. `parca`: uzun ekranın kaçıncı bölümü. */
+export function ekran(value: Proje, name: string, { menu = false, parca = 1 } = {}, sinir = 24_000) {
   const root = JSON.parse(fs.readFileSync(path.join(value.test, "target", "heal", "trees", path.basename(name)), "utf8")) as Dal
   const lines: string[] = []
   const walk = (node: Dal, depth: number) => {
@@ -230,11 +249,17 @@ export function ekran(value: Proje, name: string, sinir = 14_000) {
     const plain = attributes.length === 0 && !node.x && node.t !== "shadow-root"
     // Yalnızca yerleşim için duran kutular yazılmaz.
     if (!plain) lines.push(`${"  ".repeat(depth)}<${[node.t, ...attributes].join(" ")}>${node.x ? ` ${node.x}` : ""}`)
+    const start = lines.length
     for (const child of node.c) walk(child, plain ? depth : depth + 1)
+    // Bankacılık menüleri yüzlerce satırdır; sayfanın kendisi arkada kalmasın.
+    if (!menu && (MENU.test(node.t) || MENU.test(node.a.role ?? "")) && lines.length - start > 30)
+      lines.splice(start + 8, lines.length - start - 8, `${"  ".repeat(depth + 1)}... (menünün ${lines.length - start - 8} satırı daha; hepsi için menu: true)`)
   }
   walk(root, 0)
   const text = lines.join("\n")
-  return text.length > sinir ? `${text.slice(0, sinir)}\n... (kesildi)` : text
+  const total = Math.max(1, Math.ceil(text.length / sinir))
+  const part = Math.min(Math.max(1, Math.round(parca)), total)
+  return `${text.slice((part - 1) * sinir, part * sinir)}${total > 1 ? `\n... (${part}. bölüm, toplam ${total}; öteki bölümler için part)` : ""}`
 }
 
 /** Sayfanın test-id planı (audit-testids.mjs yazar). */
@@ -269,3 +294,24 @@ export function plan(value: Proje, page: string): Plan | undefined {
 /** Ajanın bildirdiği, kendisinin çözemeyeceği sorunlar: sürücü bunları okuyup sayfayı size bırakır. */
 export const sorunlar = new Map<string, { readonly tur: string; readonly ayrinti: string }>()
 export const sorunAdi = (value: Proje, page: string) => `${key(value.test)}|${page}`
+
+/** Ajanın geçen bir senaryoya çeviremediği iş kuralları: "K03" -> neden. */
+export const kuralNotlari = new Map<string, Map<string, { readonly tur: "product-bug" | "not-testable"; readonly ayrinti: string }>>()
+/**
+ * Test otomasyonu gözetimsiz çalışır ve yazdığı Java kodu sizin yetkinizle koşar. Veritabanına kendi bağlantısını açan,
+ * program başlatan ya da ortam değişkeni okuyan test yazılmadan geri çevrilir. Kesin sınır değildir: veritabanı için asıl
+ * güvence yalnızca SELECT yetkisi olan kullanıcıdır.
+ */
+const YASAK_KOD = /\bjavax?\.sql\b|\bDriverManager\b|\boracle\.jdbc\b|\bHEAL_DB_|\bProcessBuilder\b|\bRuntime\s*\.\s*getRuntime\b|\bSystem\s*\.\s*(?:getenv|exit|load(?:Library)?)\b/
+export function yasakKod(tool: string, input: unknown): string | undefined {
+  if (tool !== "edit" && tool !== "write" && tool !== "patch") return
+  const value = (input ?? {}) as Record<string, unknown>
+  const text = [value.content, value.newString, value.patch, value.patchText].filter((item) => typeof item === "string").join("\n")
+  const found = YASAK_KOD.exec(text)?.[0]
+  return found && `Test code may not use "${found}": no own database connections, programs or environment variables. Read the database with the Database class in the support package, the test user with TestUser, services with ServiceCalls.`
+}
+
+/** Ajan test projesinde bir dosya yazınca çağrılır; sürücü hangi dosyanın hangi sayfaya ait olduğunu bununla bilir. */
+export const yazma = { bildir: (_oturum: string, _dosyalar: readonly string[]): void => {} }
+/** Koşu sayısı ve süresi; sürücü bir sayfanın ne kadar iş istediğini bununla ölçer. */
+export const sayac = { kosu: 0, ms: 0 }

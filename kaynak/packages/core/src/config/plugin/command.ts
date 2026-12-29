@@ -17,6 +17,7 @@ import { ShellSelect } from "../../shell/select.js"
 import { FSUtil } from "@opencode/util/fs-util"
 import { ConfigMarkdown } from "../markdown.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
+import { ProjectConfig } from "../../kurum/project-config.js"
 
 const decodeCommand = SchemaParser.decodeUnknownResult(ConfigCommand.Info)
 const formatIssue = SchemaIssue.makeFormatterDefault()
@@ -27,10 +28,11 @@ export const Plugin = define({
     const config = yield* Config.Service
     const fs = yield* FSUtil.Service
     const loadEntry = Effect.fnUntraced(function* (entry: Entry) {
-      if (entry.type === "document") return [{ commands: entry.info.commands }]
+      const trusted = !ProjectConfig.untrusted(entry)
+      if (entry.type === "document") return [{ commands: entry.info.commands, trusted }]
       if (entry.type !== "directory") return []
       const commands = yield* loadDirectory(fs, entry.path)
-      return [{ commands: Object.fromEntries(commands.map((command) => [command.name, command.info])) }]
+      return [{ commands: Object.fromEntries(commands.map((command) => [command.name, command.info])), trusted }]
     })
     const location = yield* Location.Service
     const processes = yield* AppProcess.Service
@@ -67,11 +69,12 @@ export const Plugin = define({
                         providerID: command.model.providerID,
                         ...(command.model.variant === undefined ? {} : { variant: command.model.variant }),
                       }
-                const text = yield* evaluateTemplate(command.template, input.prompt.text, {
-                  location,
-                  processes,
-                  shell,
-                })
+                const text = yield* evaluateTemplate(
+                  command.template,
+                  input.prompt.text,
+                  { location, processes, shell },
+                  document.trusted,
+                )
                 if (subagent ?? commandAgent?.mode === "subagent") {
                   const parent = yield* sessions.get(input.sessionID)
                   const selected = yield* agents.select(agent ?? parent.agent)
@@ -173,6 +176,8 @@ function evaluateTemplate(
     readonly processes: AppProcess.Interface
     readonly shell: ShellSelect.Interface
   },
+  // Projeden gelen komutun !`...` parçası onaysız çalışırdı; metin olarak kalır, ajan isterse onayla çalıştırır.
+  trusted: boolean,
 ) {
   return Effect.gen(function* () {
     const args = Command.parseArguments(input)
@@ -190,7 +195,7 @@ function evaluateTemplate(
       placeholders.length === 0 && !template.includes("$ARGUMENTS") && input.trim()
         ? `${withArguments}\n\n${input}`.trim()
         : withArguments.trim()
-    const matches = Array.from(text.matchAll(shellRegex))
+    const matches = trusted ? Array.from(text.matchAll(shellRegex)) : []
     if (matches.length === 0) return text
     const shell = yield* services.shell.resolve({ priority: "config" })
     const outputs = yield* Effect.forEach(

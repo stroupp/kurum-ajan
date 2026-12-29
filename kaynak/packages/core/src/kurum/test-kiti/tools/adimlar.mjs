@@ -60,7 +60,7 @@ for (const { file, source } of sources) {
     methods.get(found[1]).push({ file, code: block(source, found.index + found[0].length - 1) });
   }
 }
-export const ASSERTS = /\bshould(?:Be|Have|NotBe|NotHave|Not)?\s*\(|\bassert\w*\s*\(|\bAssert\w*\.|\bverify\w*\s*\(|\bexpect\w*\s*\(|\bfail\s*\(|\bthrow new AssertionError|\bcheck\w*\s*\(|\bensure\w*\s*\(/;
+export const ASSERTS = /\bshould(?:Be|Have|NotBe|NotHave|Not)?\s*\(|\bassert\w*\s*\(|\bAssert\w*\.|\bverify\w*\s*\(|\bexpect\w*\s*\(|\bfail\s*\(|\bthrow new AssertionError|\bcheck\w*\s*\(|\bensure\w*\s*\(|\bDatabase\.(?:findOne|waitFor)\s*\(/;
 
 export function stepsOf(scenario) {
   let keyword = 'Given';

@@ -102,6 +102,14 @@ export const layer = Layer.effect(
                 output: (tool.outputSchema ?? {}) as JsonSchema.JsonSchema,
                 execute: (input, context) =>
                   Effect.gen(function* () {
+                    // Bağlı sisteme yazabilir: araca özel kural olmasa da onay istenir ("mcp" izni, defaults.ts).
+                    yield* permission.assert({
+                      action: "mcp",
+                      resources: [name(tool.server, tool.name)],
+                      save: [name(tool.server, tool.name)],
+                      metadata: { input: input ?? {} },
+                      ...Permission.invocation(context),
+                    })
                     yield* permission.assert({
                       action: name(tool.server, tool.name),
                       resources: ["*"],
@@ -244,6 +252,13 @@ export const layer = Layer.effect(
         // An app reaches only its own server's tools that the server lets it call; the route takes the server the view came from.
         if (!tool || !appView(tool).visibility.includes("app"))
           return yield* refuse(`MCP server "${input.server}" has no tool "${input.name}" its app can call`)
+        yield* ask({
+          action: "mcp",
+          resources: [name(tool.server, tool.name)],
+          save: [name(tool.server, tool.name)],
+          metadata: { input: input.args, app: true },
+          sessionID: input.sessionID,
+        })
         yield* ask({
           action: name(tool.server, tool.name),
           resources: ["*"],

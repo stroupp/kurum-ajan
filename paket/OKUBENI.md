@@ -111,10 +111,27 @@ sorun listesi açılır. İlk açılış projeye göre birkaç saniye ile birka�
 - `@` ile dosya eklenir.
 - Ajan çalışırken yazdığınız mesaj sıraya girer, bir sonraki adımda okunur.
 - Mesajınızın üstüne gelince çıkan **Buraya geri al**, konuşmayı ve dosya değişikliklerini geri alır.
+- **Bu parçayı geri al:** Ajanın değişikliğinin beğenmediğiniz bölümünü tek başına geri alır. Düğme dosya düzenleme kartında ve üstteki
+  **Değişiklikler** penceresindedir. Yanlış bastıysanız karttaki **Yeniden uygula** geri getirir. O bölüm sonradan değiştiyse dosyaya dokunulmaz.
+  Geri aldığınız yer bir sonraki mesajınızda ajana söylenir. Düzenleyicinin fark görünümünde aynı işi ok işareti, sağ tık menüsü ya da
+  Ctrl+K, Ctrl+R yapar.
+- **Dışa aktar:** Son yanıtı ya da bütün sohbeti Jira, Word/Outlook, Markdown ya da düz metin olarak kopyalar veya `veri\disa-aktarilan` altına
+  yazar. Araç çıktıları eklenmez, bulunan parolalar `****` olur. Göndermeden önce metni yine de okuyun.
+- **Haber verme:** Pencere arkadayken 15 saniyeden uzun süren iş bitince ya da ajan onayınızı beklerken Windows bildirimi çıkar. Tarayıcı izni
+  ilk gerektiğinde sorulur; kurumunuz bildirimleri kapattıysa pencere başlığında ● görünür. VS Code'da bildirim VS Code'un içinde çıkar.
+  Ayarlar → Araçlar → **Haber ver** ile kapatılır.
+- **Kullanım özeti:** Ayarlar → **Kullanım**, verilen iş sayısını, ajanın çalıştığı süreyi, değişen dosyaları ve test otomasyonunun durumunu
+  gösterir; yazdırılabilir. Yalnızca bu bilgisayarda ölçülen sayıları içerir, kazanılan insan süresini tahmin etmez.
 - Komut satırı: `kurum-ajan.exe run "soru"` tek seferlik çalıştırır, `kurum-ajan.exe tui` terminal arayüzünü açar.
 
 Kendi komutlarınız `veri\ayar\commands\*.md`, ajanlarınız `veri\ayar\agents\*.md`, becerileriniz
-`veri\ayar\skills\<ad>\SKILL.md`. Projeye özel olanlar projenin `.opencode` klasörüne konur.
+`veri\ayar\skills\<ad>\SKILL.md`. Projeye özel olanlar projenin `.opencode` klasörüne konur ve Git ile ekiple paylaşılır.
+
+**Projenin kendi ayarları sınırlıdır.** Bir depoyu açmak onun kodunu çalıştırmamalıdır; bu yüzden projedeki `opencode.json` ve `.opencode`
+klasöründen yalnızca komut metni, ajan tarifi, beceri, proje içindeki kural dosyaları ve yasaklar alınır. Projenin eklentileri, MCP
+sunucuları, biçimlendiricileri, model adresleri ve izin gevşeten kuralları yok sayılır, komut metnindeki `` !`...` `` parçası çalıştırılmaz.
+Yok sayılan bir ayar varsa sohbetin altında yazar. Gerekeni Ayarlar'dan kendiniz ekleyin. Projenin testini ya da derlemesini çalıştırmak
+ise o projenin kodunu çalıştırır; tanımadığınız depoda onay vermeden önce komuta bakın.
 
 ## Edge kontrolü
 
@@ -160,13 +177,28 @@ Ajan görüntüyü `gorsel_incele` aracıyla göz modeline sorar, yanıtla işe 
 Projedeki resimleri de inceleyebilir: "target/screenshots altındaki son hata ekranını incele". Görüntüdeki her şey göz modelinin sunucusuna
 gider.
 
+## Test veritabanı
+
+Ajan test veritabanındaki tabloları okuyabilir, testler de kaydın gerçekten yazıldığını SELECT ile doğrulayabilir. Yalnızca Oracle desteklenir.
+
+1. Ayarlar → **Veritabanı** → **Veritabanı ekle**: ad, şema, adres (`sunucu:1521/servis` ya da `tnsnames.ora` adı), kullanıcı ve parola.
+2. **Bağlantıyı dene**'ye basın. `ojdbc` dosyası yerel Maven deposunda aranır; bulunamazsa yolunu yazın. Java 17+ gerekir.
+
+- Yalnızca SELECT çalışır ve bağlantı salt okunurdur. Yine de yalnızca okuma yetkisi olan bir hesap kullanın; asıl güvence odur.
+- Adı üretim ya da UAT ortamına benzeyen adres sizden onay almadan eklenmez. Kurum ağının dışındaki adres hiç eklenmez.
+- Sohbette her veritabanı ilk kullanımda izin ister. Test otomasyonu yalnızca o proje için işaretlediğiniz veritabanlarını okur.
+- Ajanın yazdığı test kendi veritabanı bağlantısını açamaz ve program başlatamaz; hazır `Database` sınıfını kullanır. Bu, yazılan koda bakan bir
+  denetimdir, kesin sınır değildir.
+- Okunan satırlar olduğu gibi kurum içi modele gider. Parola modele gitmez.
+
 ## Test otomasyonu
 
 Bir React projesinin Selenide + Cucumber testlerini baştan yazar. Sol çubuktaki tüp simgesiyle açılır.
 
 1. UI projesini açın ve formda çalışma akışını seçin.
 2. Kaydedince UI kodu okunur ve sayfalar listelenir. İstemediklerinizin işaretini kaldırın, acil olanı **Öne al** ile başa alın.
-3. **Başlat**'a basın. Önce açılış ve giriş testi, sonra bütün sayfaların açılış testi, en son ana akışlar yazılır.
+3. **Başlat**'a basın. Önce açılış ve giriş testi, sonra bütün sayfaların açılış testi, en son ana akışlar yazılır. Derinlik olarak
+   iş kurallarını seçtiyseniz onlar da eklenir (aşağıda).
 
 | | Lokal | Test ortamı |
 | --- | --- | --- |
@@ -181,10 +213,38 @@ Akış istediğiniz zaman değişir; yazılmış testler yeniden yazılmaz, yeni
   **Ortama çıktı** ile siz de bildirebilirsiniz.
 - Gönderilecek dalda yalnızca test-id eklendiği her seferinde denetlenir; başka bir değişiklik varsa dal hazırlanmaz.
 - Ajan bu işte yalnızca `src/test` altına yazar; komut satırı, tarayıcı ve masaüstü kapalıdır.
+- Adresler koddan bulunur; alt dosyalardaki rotalar ve `basename` birleştirilir. Yanlışsa sayfanın altındaki **Düzelt** ile adresi yazın, listede
+  olmayan sayfayı **Sayfa ekle** ile dosyasını göstererek ekleyin.
 - Bir sayfa, testi programın kendi koşusunda geçince tamam sayılır. Geçmeyen ya da uygulama hatası bulunan sayfa size bırakılır.
 - Geçen her sayfa test projesine yerel olarak commit edilir. Yeni kurulan projede depo kendiliğinden açılır; `main` ya da `develop` gibi bir
   daldaysanız önce yerel `otomasyon/testler` dalına geçilir. Testler hiçbir yere gönderilmez.
+- Takılan sayfanın yarım dosyaları `otomasyon/takilan` altına kaldırılır; böylece öteki sayfaların derlemesini bozmaz. **Yeniden dene** deyince
+  geri gelir ve ajana nerede kaldığı söylenir. Ajandan sonra sizin de düzenlediğiniz dosya yerinde kalır.
 - İlerleme test projesindeki `otomasyon/plan.json` dosyasındadır; kapatıp açınca kaldığı sayfadan sürer.
+
+**İş kuralları.** Derinlik olarak iş kurallarını seçerseniz model, sayfanın kodundan kuralları çıkarır ("limit aşılınca uyarı çıkar" gibi). Formda BFF ve
+BE kodunun klasörünü ya da Bitbucket adresini verirseniz sunucudaki kurallar da okunur. Kod ne yapıyorsa kural onu söyler, doğrusunu siz bilirsiniz:
+
+- Siz onaylamadan hiçbir kural için test yazılmaz. **Kurallar** penceresinde dayandığı kod satırları görünür; düzeltin, reddedin ya da kendi
+  kuralınızı ekleyin.
+- Onaylı kuralın testi yoksa sayfa tamamlanmış sayılmaz. Metnini değiştirdiğiniz kuralın testi yeniden yazılır, reddettiğiniz kuralınki silinir.
+- Uygulama kurala uymuyorsa test gevşetilmez; **Olası uygulama hatası** olarak size bildirilir.
+- Kod okunamazsa sayfa tamamlanmış sayılmaz. **Kurallar** penceresinden yeniden okutun, kuralı kendiniz ekleyin ya da kuralsız onaylayın.
+- Kurallar test projesinde `is-kurallari/<sayfa>.md` dosyasındadır ve testlerle birlikte commit edilir.
+
+**Servisler.** Test koşarken sayfanın çağırdığı servisler ve yanıtları kaydedilir; ajan testi bunlara bakarak yazar. **Servisler** düğmesiyle
+görürsünüz. Kayıt `veri` klasöründe durur, Git'e girmez.
+
+**Kendiliğinden başlama.** **Saat ver** ile çalışacağı günleri ve saatleri seçin (örneğin hafta içi 20:00-07:00).
+
+- Bilgisayar açık ve uyanık, Kurum Ajan da açık kalmalıdır; ekranı kilitleyebilirsiniz.
+- Test ortamı ya da model yanıt vermezse program bekleyip yeniden dener; kesinti yüzünden sayfayı başarısız saymaz.
+- Bitiş saatinde yeni sayfaya başlamaz. Süren sayfa 20 dakika içinde bitmezse kenara kaldırılır, sonraki gece oradan sürer.
+- İş biterse bütün testler bir kez birlikte koşulur. Uzun toplu işleri model ekibinize önceden haber verin.
+
+**Hepsini koş** biten testleri birlikte koşar; düşen sayfa tek başına bir kez daha denenir, yine düşerse yapılacaklara döner. Yalnızca tek
+başına geçen senaryo geçmiş sayılmaz, raporda ayrıca yazar. **Rapor** tamamlanan sayfaları, kuralları, olası uygulama hatalarını ve ölçülen
+süreleri tek sayfada gösterir; yazdırılabilir.
 
 Gerekenler: Java 17+, Maven, kurumun Maven deposuna erişim ve tarayıcınızla aynı sürümde sürücü (`msedgedriver.exe`). Yolları formun
 **Gelişmiş** bölümündedir. Test kullanıcısının parolası şifreli saklanır; modele ve koda yazılmaz.
@@ -200,8 +260,22 @@ Ayarlar → İzinler:
 | Kendi başına çalışsın | sormaz | sormaz | sorar |
 | Hiç sorma | sormaz | sormaz | sormaz |
 
+**MCP araçları** bağlı sisteme yazabildiği için, **test veritabanı** da gerçek veri okuduğu için "Hiç sorma" dışındaki her düzeyde sorulur. **Bu tür için hep izin ver** yalnızca o aracı ya da veritabanını kapsar.
+
 **Hiç sorma** kritik düğmelerde de beklemez; yaptığı işlem geri alınamayabilir. Yalnızca test ortamında kullanın. `git push` ve `curl` gibi
 dışa aktarım komutları, dış adresler ve parola alanları bu düzeyde de yasaktır.
+
+## Parolalar ve modele giden metin
+
+Dosyalardaki parola ve anahtarlar modele `GIZLI_…` diye bir yer tutucuyla gider. `application.yml`, `.properties`, `.env`, `settings.xml`,
+`.npmrc` gibi ayar dosyaları, komut çıktıları, arama sonuçları, `@` ile eklediğiniz dosyalar ve MCP yanıtları kapsanır. Ajan dosyayı düzenleyince
+gerçek değer korunur; yer tutucu komutta kullanılamaz, başka dosyaya kopyalanamaz. Ajanın araması `.env` ve anahtar dosyalarını atlar.
+
+- **Garanti değildir:** Değerler adından ve biçiminden bulunur. Adı parola ya da anahtar olmayan bir alandaki gizli değer, müşteri verisi ve ekran
+  görüntüsü gizlenmez.
+- **Sizin yazdığınız gizlenmez.** Sohbete elle yazdığınız test parolası modele olduğu gibi gider ki ajan onunla giriş yapabilsin.
+- Sohbet kaydı bilgisayarınızda gerçek değerlerle durur.
+- Ayarlar → Araçlar → **Parolaları modelden gizle** ile kapatılır; yönetici `"zorunlu": ["gizle"]` ile sabitleyebilir.
 
 ## Dışarıya ne gider?
 
@@ -232,7 +306,7 @@ ayarlarını ayrıca kontrol edin.
 
 - `adresler`: özel ağa çözülmese de izin verilecek ana makineler.
 - `llmKilitli`: kullanıcıların arayüzden LLM eklemesini ve değiştirmesini engeller.
-- `kapali` / `zorunlu`: `tarayici`, `masaustu`, `gorsel`, `uzanti`, `komutAgi`, `denetim`, `hafiza` özelliklerini sabitler. `kapali` içine
+- `kapali` / `zorunlu`: `tarayici`, `masaustu`, `gorsel`, `uzanti`, `komutAgi`, `denetim`, `hafiza`, `gizle`, `haber` özelliklerini sabitler. `kapali` içine
   `hicsorma` yazılırsa "Hiç sorma" düzeyi seçilemez.
 - `ad`: arayüzde görünen ad.
 
@@ -247,6 +321,8 @@ Edge uzantısının kimliği: `blfbmdoepjaeeamimhbmieojhdkmohfk`.
 - Komutlar yalıtılmış bir kum havuzunda değil, sizin Windows yetkinizle çalışır.
 - LLM anahtarı Windows DPAPI ile şifrelenir. Klasörü başka bilgisayara taşırsanız anahtarı yeniden girin.
 - Sohbetler, okunan dosya içerikleri ve ekran görüntüleri `veri` altında şifresiz durur.
+- Test otomasyonu gece bilgisayar uyku kipine geçerse durur, uyanınca sürer. Bilgisayarı kendisi uyandırmaz.
+- Test veritabanı desteği H2 ile denendi; gerçek bir Oracle sunucusuyla henüz denenmedi.
 - Denetim kaydı kullanıcının kendi klasöründedir: zincir değişikliği gösterir ama silinmesini engellemez.
 
 Lisans: MIT. OpenCode'un telif bildirimi `LICENSE`, düzenleyici (Monaco) ve terminal (xterm.js) bildirimleri

@@ -29,6 +29,10 @@ const control: readonly Rule[] = [
   rule("remember", "*", "allow"),
   // Testleri derleyip koşar; kod çalıştırdığı için komut gibi sorulur.
   rule("test_kiti", "*", "ask"),
+  // MCP araçları bağlı sisteme yazabilir; her araç ayrı onaylanır.
+  rule("mcp", "*", "ask"),
+  // Test veritabanından okunan satırlar sohbete ve modele geçer; kaynak başına bir kez onaylanır.
+  rule("veritabani", "*", "ask"),
 ]
 
 /** Sıra önemlidir: son eşleşen kural kazanır, bu yüzden yasaklar en sondadır. */
@@ -84,7 +88,10 @@ export const enforceMode = (rules: unknown, kapali: readonly string[]) => (modeA
 /** Eski sürümün kurallarına yeni araçların izinlerini ekler; kullanıcının kendi kurallarını ve sırasını korur. */
 export function migratePermissions(rules: unknown): unknown {
   if (!Array.isArray(rules)) return permissions("sor")
-  const missing = control.filter((item) => !rules.some((other) => other?.action === item.action))
+  // Yeni sürümle gelen kural, kullanıcının seçtiği düzeydeki haliyle eklenir.
+  const missing = permissions(modeOf(rules)).filter(
+    (item) => control.some((other) => other.action === item.action) && !rules.some((other) => other?.action === item.action),
+  )
   if (missing.length === 0) return rules
   const head = rules.findIndex((item) => item?.resource !== "*")
   const at = head < 0 ? rules.length : head

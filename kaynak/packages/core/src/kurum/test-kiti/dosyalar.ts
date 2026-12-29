@@ -14,11 +14,16 @@ import d11 from "./tools/test-kontrol.mjs" with { type: "text" }
 import d12 from "./tools/id-fark.mjs" with { type: "text" }
 import d13 from "./tools/sayfalar.mjs" with { type: "text" }
 import d14 from "./tools/iskelet.mjs" with { type: "text" }
-import d15 from "./run-tests.cmd" with { type: "text" }
-import d16 from "./src/test/java/com/example/microui/RunCucumberTest.java" with { type: "text" }
-import d17 from "./src/test/java/com/example/microui/hooks/FailureHooks.java" with { type: "text" }
-import d18 from "./src/test/java/com/example/microui/hooks/ServiceCalls.java" with { type: "text" }
-import d19 from "./src/test/java/com/example/microui/support/Shell.java" with { type: "text" }
+import d15 from "./tools/uc-haritasi.mjs" with { type: "text" }
+import d16 from "./tools/kural.mjs" with { type: "text" }
+import d17 from "./tools/db/HealDbProbe.java" with { type: "text" }
+import d18 from "./run-tests.cmd" with { type: "text" }
+import d19 from "./src/test/java/com/example/microui/RunCucumberTest.java" with { type: "text" }
+import d20 from "./src/test/java/com/example/microui/hooks/FailureHooks.java" with { type: "text" }
+import d21 from "./src/test/java/com/example/microui/hooks/ServiceCalls.java" with { type: "text" }
+import d22 from "./src/test/java/com/example/microui/hooks/BrowserHooks.java" with { type: "text" }
+import d23 from "./src/test/java/com/example/microui/support/Shell.java" with { type: "text" }
+import d24 from "./src/test/java/com/example/microui/support/Database.java" with { type: "text" }
 
 export const surum = "0.14.0"
 export const dosyalar: Record<string, string> = {
@@ -37,9 +42,14 @@ export const dosyalar: Record<string, string> = {
   "tools/id-fark.mjs": d12,
   "tools/sayfalar.mjs": d13,
   "tools/iskelet.mjs": d14,
-  "run-tests.cmd": d15,
-  "src/test/java/com/example/microui/RunCucumberTest.java": d16,
-  "src/test/java/com/example/microui/hooks/FailureHooks.java": d17,
-  "src/test/java/com/example/microui/hooks/ServiceCalls.java": d18,
-  "src/test/java/com/example/microui/support/Shell.java": d19,
+  "tools/uc-haritasi.mjs": d15,
+  "tools/kural.mjs": d16,
+  "tools/db/HealDbProbe.java": d17,
+  "run-tests.cmd": d18,
+  "src/test/java/com/example/microui/RunCucumberTest.java": d19,
+  "src/test/java/com/example/microui/hooks/FailureHooks.java": d20,
+  "src/test/java/com/example/microui/hooks/ServiceCalls.java": d21,
+  "src/test/java/com/example/microui/hooks/BrowserHooks.java": d22,
+  "src/test/java/com/example/microui/support/Shell.java": d23,
+  "src/test/java/com/example/microui/support/Database.java": d24,
 }

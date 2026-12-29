@@ -64,5 +64,7 @@ export const Info = Schema.Struct({
   streak: NonNegativeInt,
   activity: Schema.Array(Activity),
   models: Schema.Array(ModelUsage),
+  /** Kurum Ajan'ın kullanım özeti; yalnızca `tools=detail` istenince dolar. */
+  kurum: Schema.Unknown.pipe(optional),
 }).annotate({ identifier: "SessionStats.Info" })
 export type Info = typeof Info.Type

@@ -14,7 +14,7 @@
 // The LLM may only choose among test ids that exist on the failed page; anything else is rejected.
 
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { config, ensureDir, healDir, journal, loadEnv, logDir, parseArgs, recordObstacle, resolveTestCommand, runLog, sanitize, startRun, testsRoot } from './lib.mjs';
 import { chat, healMessages, llmConfigured, parseAnswer } from './llm.mjs';
@@ -29,7 +29,8 @@ const maxRuns = Number(options.max) || settings.maxHealRuns;
 const testCommand = options.cmd ?? resolveTestCommand(settings.testCommand);
 const testArgs = [
   '-Dheal.snapshot=always',
-  ...(typeof options.tags === 'string' ? [`${settings.tagArgument}${options.tags}`] : []),
+  // "@a or @b" has spaces; cmd needs it quoted.
+  ...(typeof options.tags === 'string' ? [/\s/.test(options.tags) ? `"${settings.tagArgument}${options.tags}"` : `${settings.tagArgument}${options.tags}`] : []),
   ...urlArgument(),
   ...settings.extraTestArgs,
   ...rest
@@ -58,10 +59,11 @@ const FAILURE_KINDS = [
   ...Object.entries(settings.extraFailureKinds).map(([name, pattern]) => [name, new RegExp(pattern)]),
   ['veri-bulunamadi', /HEAL-DB veri-bulunamadi/],
   ['db-izin-yok', /HEAL-DB izin-yok/],
+  ['db-baglanti', /HEAL-DB db-baglanti/],
   ['db-hatasi', /HEAL-DB db-hatasi/],
   ['bagimlilik-indirilemedi', /Could not (resolve dependencies|transfer artifact|find artifact)|Non-resolvable/],
   ['derleme-hatasi', /COMPILATION ERROR|cannot find symbol/],
-  ['uygulama-acilmiyor', /ERR_CONNECTION_REFUSED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_TIMED_OUT|ERR_CERT_/],
+  ['uygulama-acilmiyor', /ERR_CONNECTION_(?:REFUSED|TIMED_OUT|RESET|CLOSED|ABORTED)|ERR_NAME_NOT_RESOLVED|ERR_ADDRESS_UNREACHABLE|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_TIMED_OUT|ERR_EMPTY_RESPONSE|ERR_PROXY_CONNECTION_FAILED|ERR_TUNNEL_CONNECTION_FAILED|ERR_CERT_/],
   ['tarayici-baslamadi', /SessionNotCreatedException|Could not start a new session|DevToolsActivePort|cannot find Chrome binary|Unable to obtain: chromedriver/],
   ['tanimsiz-step', /UndefinedStepException|Undefined scenarios|You can implement (this|these) step/],
   ['belirsiz-step', /AmbiguousStepDefinitionsException|DuplicateStepDefinitionException/],
@@ -198,6 +200,7 @@ if (patches.length > 0 && status !== 'passed') {
 }
 
 say(`\n**Sonuç: ${status}**${status === 'passed' && patches.length ? `, ${patches.length} locator onarıldı. Commit etmeden önce diff'i inceleyin.` : ''}`);
+if (status === 'passed') [...originals.keys()].forEach(file => say(`Onarılan dosya: ${rel(file)}`));
 ensureDir(healDir);
 writeFileSync(path.join(healDir, 'heal-report.md'), `# Heal raporu\n${log.join('\n')}\n`, 'utf8');
 
@@ -441,11 +444,15 @@ async function askLlm(failure, ranked, source, snippet) {
   return undefined;
 }
 
-/** The entry for this id in the test id plan, if the audit step produced one. */
+/** The entry for this id in a test id plan (one file per page), if the audit step produced one. */
 function plannedItem(testId) {
-  const planFile = path.join(testsRoot, 'target', 'flow', 'testid-plan.json');
-  if (!existsSync(planFile)) return undefined;
-  return JSON.parse(readFileSync(planFile, 'utf8')).items.find(item => (item.existing ?? item.proposed) === testId);
+  const flow = path.join(testsRoot, 'target', 'flow');
+  if (!existsSync(flow)) return undefined;
+  for (const name of readdirSync(flow).filter(item => item.endsWith('-plan.json'))) {
+    const found = JSON.parse(readFileSync(path.join(flow, name), 'utf8')).items?.find(item => (item.existing ?? item.proposed) === testId);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 function tokens(value) {

@@ -3,12 +3,14 @@
 // something, are all its steps defined, and does the code avoid the shortcuts that make a test pass
 // without testing (fixed waits, swallowed errors, skipped scenarios).
 //
-//   node tools/test-kontrol.mjs --sayfa limitler [--json]
+//   node tools/test-kontrol.mjs --sayfa limitler [--json] [--kurallar K01,K04]
+//
+// --kurallar: business rules that must have a scenario (named "K01 ..." or tagged @K01).
 //
 // Exit code 0: nothing wrong. 1: the list says what to fix.
 import { config, journal, loadEnv, parseArgs, startRun } from './lib.mjs';
 import { sources, stepsOf, traceOf } from './adimlar.mjs';
-import { scenariosOf } from './kurallar.mjs';
+import { ruleKey, scenariosOf } from './kurallar.mjs';
 
 loadEnv();
 startRun('test-kontrol');
@@ -36,6 +38,10 @@ for (const scenario of scenarios) {
   const blind = thens.filter(part => part.trace && !part.trace.asserts);
   if (blind.length) say(`doğrulama içermeyen Then adımı: ${blind.map(part => part.step.text).join(' | ')}`);
 }
+const covered = new Set(scenarios.flatMap(scenario => scenario.rules));
+for (const rule of String(options.kurallar ?? '').split(',').map(ruleKey).filter(Boolean)) {
+  if (!covered.has(rule)) problems.push(`${rule} kuralı için senaryo yok (senaryonun adı "${rule} ..." diye başlamalı)`);
+}
 // Only the files these scenarios use, without the kit's own helpers: older code is not judged here.
 for (const { file, source } of sources) {
   if (!used.has(file) || !own(file)) continue;
@@ -45,7 +51,7 @@ for (const { file, source } of sources) {
 }
 
 journal({ tool: 'test-kontrol', page: options.sayfa, scenarios: scenarios.length, problems: problems.length });
-if (options.json) console.log(JSON.stringify({ senaryo: scenarios.map(item => ({ ad: item.name, etiketler: item.tags })), sorunlar: problems }));
+if (options.json) console.log(JSON.stringify({ senaryo: scenarios.map(item => ({ ad: item.name, etiketler: item.tags, kurallar: item.rules })), sorunlar: problems }));
 else {
   console.log(`${scenarios.length} senaryo: ${scenarios.map(item => item.name).join(', ')}`);
   console.log(problems.length ? `Sorunlar:\n- ${problems.join('\n- ')}` : 'Sorun yok.');

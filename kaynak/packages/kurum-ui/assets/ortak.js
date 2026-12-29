@@ -12,6 +12,8 @@ export const el = (tag, props = {}, ...kids) => {
   node.append(...kids.flat().filter((kid) => kid !== undefined && kid !== null && kid !== false && kid !== ""))
   return node
 }
+/** Pencerenin içini değiştirir; boş öğeler atlanır (replaceChildren onları "null" diye yazardı). */
+export const doldur = (kutu, ...icerik) => kutu.replaceChildren(...icerik.flat().filter((x) => x !== undefined && x !== null && x !== false && x !== ""))
 const kacis = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
 let bildirimSayaci
 export const bildir = (metin) => {

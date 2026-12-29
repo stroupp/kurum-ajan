@@ -10,6 +10,7 @@ import { httpClient } from "@opencode/util/effect/app-node-platform"
 import { FSUtil } from "@opencode/util/fs-util"
 import { Global } from "@opencode/util/global"
 import { install, privateDirectory, sha256, write } from "../util/private-executable.js"
+import { Arama } from "@opencode/util/kurum/arama"
 import { which } from "../util/which.js"
 import bundled from "./bundled.js"
 import { extraction, PLATFORM, VERSION } from "./release.js"
@@ -93,7 +94,7 @@ export namespace RipgrepBinary {
         const system = yield* Effect.sync(() => which(executable))
         if (system && (yield* fs.isFile(system).pipe(Effect.orDie))) return system
         // The Node build ships rg as an executable asset its prelude unpacks, like opencode-pty.
-        const shipped = process.env.OPENCODE_RIPGREP_PATH
+        const shipped = Arama.bul()
         if (shipped && (yield* fs.isFile(shipped).pipe(Effect.orDie))) return shipped
         if (bundled) return
         if (yield* fs.isFile(target).pipe(Effect.orDie)) return target
@@ -113,7 +114,7 @@ export namespace RipgrepBinary {
           catch: toError,
         })
 
-      const filepath = yield* Effect.cached(
+      const first = yield* Effect.cached(
         Effect.gen(function* () {
           const found = yield* existing
           if (found) return found
@@ -147,6 +148,12 @@ export namespace RipgrepBinary {
           return target
         }),
       )
+      // Program açıkken VS Code güncellenirse bulunan dosya silinir; o zaman yeniden aranır (arama.ts).
+      const filepath = Effect.gen(function* () {
+        const found = yield* first
+        if (yield* fs.existsSafe(found)) return found
+        return (yield* existing) ?? found
+      })
 
       return Service.of({
         filepath,

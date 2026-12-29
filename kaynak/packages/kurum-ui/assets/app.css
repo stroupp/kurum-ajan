@@ -269,7 +269,7 @@ dialog.soru p{margin:0;overflow-wrap:anywhere}
 .otoModul li{display:flex;gap:8px;align-items:center}
 .otoModul li span{flex:1}
 .otoListe{display:grid;gap:8px}
-.otoListe>input{max-width:280px;border:1px solid var(--cizgi);background:var(--yuzey);border-radius:7px;padding:7px 10px}
+.otoListe input[type=search]{max-width:280px;border:1px solid var(--cizgi);background:var(--yuzey);border-radius:7px;padding:7px 10px}
 .kayit.duz{table-layout:auto}
 .kayit.duz th,.kayit.duz td{width:auto!important}
 .otoTablo td:first-child,.otoTablo th:first-child{width:30px!important}
@@ -288,3 +288,44 @@ dialog.soru p{margin:0;overflow-wrap:anywhere}
 .otoForm details .alanlar{margin-top:10px}
 .alanlar.iki{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .kaydir{max-height:60vh;overflow:auto}
+
+/* geniş pencereler: iş kuralları, servisler, rapor */
+dialog.genisPencere{width:min(1040px,94vw)}
+iframe.rapor{width:100%;height:62vh;border:1px solid var(--cizgi);border-radius:8px;background:#fff}
+.kurallar{max-height:54vh;overflow:auto;border-block:1px solid var(--cizgi);margin:10px 0;padding-right:10px}
+.kuralKarti{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid var(--cizgi)}
+.kuralKarti:last-child{border-bottom:0}
+.kuralKarti header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kuralKarti header small{margin-left:auto;color:var(--soluk);overflow-wrap:anywhere}
+.kuralKarti label:not(.secim){display:grid;gap:4px;font-size:12.5px;color:var(--soluk)}
+.kuralKarti textarea{border:1px solid var(--cizgi);background:var(--zemin);color:var(--yazi);border-radius:7px;padding:7px 10px;width:100%;font:inherit;font-size:13.5px;resize:vertical}
+.kuralKarti pre{max-height:220px;overflow:auto;margin:6px 0 0}
+.ikili{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gunler{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px 18px}
+.gunler legend{font-weight:600;padding:0;margin-bottom:6px}
+.gunler label{display:flex;gap:6px;align-items:center;font-weight:400}
+.gunler small{flex-basis:100%;color:var(--soluk)}
+.otoForm input[type=checkbox]{width:auto}
+@media(max-width:720px){.ikili{grid-template-columns:1fr}}
+
+/* parça parça geri alma */
+.parcalar{display:grid;gap:8px;padding:0 12px 12px;justify-items:start}
+.parca{width:100%;border:1px solid var(--cizgi);border-radius:8px;overflow:hidden}
+.parca header{display:flex;align-items:center;gap:10px;padding:4px 6px 4px 12px;border-bottom:1px solid var(--cizgi)}
+.parca header small{flex:1;color:var(--soluk)}
+.parca header button,.parcalar>button{padding:3px 10px;font-size:13px}
+details.arac .parca pre{margin:0;border:0;border-radius:0}
+.parca.alindi pre{opacity:.45}
+.dosyaAdi{margin:0 12px 6px;font:13px Consolas,monospace;overflow-wrap:anywhere}
+.alanlar.iki{align-items:start}
+.alanlar.iki label{align-content:start}
+
+/* dışa aktarma */
+.onizleme{margin:12px 0 6px;border:1px solid var(--cizgi);border-radius:8px;height:46vh;overflow:auto;background:var(--zemin)}
+.onizleme textarea{width:100%;height:100%;border:0;background:none;color:inherit;padding:12px;font:13px/1.5 Consolas,monospace;resize:none;display:block}
+.onizleme .metin{padding:12px 16px}
+iframe.rapor.uzun{height:calc(100vh - 250px);min-height:420px;margin-top:12px}
+.serit button{flex:none;white-space:nowrap}
+.secimler{display:flex;flex-wrap:wrap;gap:10px 18px}
+.secimler label{display:grid;gap:4px;font-weight:600}
+.secimler select{border:1px solid var(--cizgi);background:var(--yuzey);color:inherit;border-radius:7px;padding:8px 10px;font:inherit;font-weight:400}

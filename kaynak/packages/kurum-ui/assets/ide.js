@@ -60,13 +60,32 @@ async function yukle() {
       scrollBeyondLastLine: false, links: false, wordBasedSuggestions: "allDocuments", renderWhitespace: "selection", bracketPairColorization: { enabled: true }, fixedOverflowWidgets: true, stickyScroll: { enabled: true },
     }
     duzenleyici = monaco.editor.create($("#editor"), { ...secenek, model: null })
-    farkDuzenleyici = monaco.editor.createDiffEditor($("#fark"), { ...secenek, minimap: { enabled: false }, renderSideBySide: true, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 700, originalEditable: false })
+    farkDuzenleyici = monaco.editor.createDiffEditor($("#fark"), { ...secenek, minimap: { enabled: false }, renderSideBySide: true, useInlineViewWhenSpaceIsLimited: true, renderSideBySideInlineBreakpoint: 700, originalEditable: false, /* menü yerine parçayı geri alan ok; ok kenar boşluğunda durur */ renderGutterMenu: false, renderMarginRevertIcon: true, glyphMargin: true })
     for (const e of [duzenleyici, farkDuzenleyici.getModifiedEditor()]) {
       e.addAction({ id: "kaydet", label: "Kaydet", keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => kaydet() })
       e.addAction({ id: "sohbet", label: "Seçimi sohbete ekle", keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL], contextMenuGroupId: "1_sohbet", contextMenuOrder: 0, run: () => secimiEkle(e) })
       e.addAction({ id: "projedeAra", label: "Projede ara", keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF], contextMenuGroupId: "1_sohbet", contextMenuOrder: 1, run: () => projedeAra(e.getModel().getValueInRange(e.getSelection())) })
       e.onDidChangeCursorPosition(durumCubugu)
     }
+    // Yan yana görünümde her değişikliğin yanında ok çıkar; dar görünümde ok yoktur, menü ve kısayol iki görünümde de çalışır.
+    farkDuzenleyici.getModifiedEditor().addAction({
+      id: "parcaGeri", label: "Buradaki değişikliği geri al", contextMenuGroupId: "1_sohbet", contextMenuOrder: 2,
+      keybindings: [monaco.KeyMod.chord(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR)],
+      run: (e) => {
+        const yer = e.getPosition()
+        const c = (farkDuzenleyici.getLineChanges() ?? []).find((x) => yer.lineNumber >= Math.max(1, x.modifiedStartLineNumber) && yer.lineNumber <= Math.max(1, x.modifiedStartLineNumber, x.modifiedEndLineNumber))
+        if (!c) return bildir("İmleci geri alınacak değişikliğin üstüne getirin.")
+        // Bitiş satırı 0 ise o tarafta satır yoktur: eklenmiş ya da silinmiştir.
+        const eski = c.originalEndLineNumber ? farkDuzenleyici.getOriginalEditor().getModel().getLinesContent().slice(c.originalStartLineNumber - 1, c.originalEndLineNumber) : []
+        const m = e.getModel()
+        const satirlar = m.getLinesContent()
+        satirlar.splice(c.modifiedEndLineNumber ? c.modifiedStartLineNumber - 1 : c.modifiedStartLineNumber, c.modifiedEndLineNumber ? c.modifiedEndLineNumber - c.modifiedStartLineNumber + 1 : 0, ...eski)
+        e.pushUndoStop()
+        e.executeEdits("parcaGeri", [{ range: m.getFullModelRange(), text: satirlar.join(m.getEOL()) }])
+        e.pushUndoStop()
+        e.setPosition(yer)
+      },
+    })
     tanimlar()
     // Başka dosyadaki bir tanıma gidince o dosyayı sekme olarak aç.
     monaco.editor.registerEditorOpener({

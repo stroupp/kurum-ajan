@@ -28,6 +28,7 @@ import { WellKnown } from "./wellknown.js"
 import { AppProcess } from "@opencode/util/process"
 import { ChildProcess } from "effect/process"
 import { ConfigHost } from "#config-host"
+import { ProjectConfig } from "./kurum/project-config.js"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
 const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
@@ -197,14 +198,18 @@ export const layer = (options?: Options) =>
         })
       })
 
-      const loadFile = Effect.fnUntraced(function* (filepath: string, references: Set<string>) {
+      const loadFile = Effect.fnUntraced(function* (filepath: string, references: Set<string>, project = false) {
         const text = yield* fs.readFileStringSafe(filepath)
         if (text === undefined) return
         references.add(filepath)
-        const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
+        // Projenin ayarında {env:...} ve {file:...} açılmaz: ortam değişkenini ya da proje dışı bir dosyayı modele taşırdı.
+        const substituted = project
+          ? text.replace(/^\uFEFF/, "")
+          : yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
         const info = yield* parseInfo(substituted, filepath)
         if (!info) return
-        return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
+        const document = new Document({ type: "document", path: AbsolutePath.make(filepath), info })
+        return project ? ProjectConfig.restrict(document) : document
       })
 
       const loadWellknownEntry = Effect.fnUntraced(function* (entry: WellKnown.Entry, references: Set<string>) {
@@ -324,18 +329,24 @@ export const layer = (options?: Options) =>
         return info ? [new Document({ type: "document", info })] : []
       })
 
-      const loadDirectory = Effect.fnUntraced(function* (directory: AbsolutePath, references: Set<string>) {
+      const loadDirectory = Effect.fnUntraced(function* (
+        directory: AbsolutePath,
+        references: Set<string>,
+        project = false,
+      ) {
         return [
           ...(yield* Effect.forEach(ConfigDiscovery.names, (file) =>
-            loadFile(path.join(directory, file), references),
+            loadFile(path.join(directory, file), references, project),
           ).pipe(Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)))),
-          new Directory({ type: "directory", path: directory }),
+          project
+            ? new ProjectConfig.ProjectDirectory({ type: "directory", path: directory })
+            : new Directory({ type: "directory", path: directory }),
         ]
       })
 
       const load = Effect.fn("Config.load")(function* (sources: ConfigDiscovery.Sources) {
         const references = new Set<string>()
-        const direct = yield* Effect.forEach(sources.direct, (filepath) => loadFile(filepath, references)).pipe(
+        const direct = yield* Effect.forEach(sources.direct, (filepath) => loadFile(filepath, references, true)).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.filter((entry): entry is Document => entry !== undefined)),
         )
@@ -396,7 +407,7 @@ export const layer = (options?: Options) =>
           : []
         const projectSupplementary = yield* Effect.forEach(
           sources.project.filter((root) => root.present),
-          (root) => loadDirectory(root.path, references),
+          (root) => loadDirectory(root.path, references, true),
         ).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.flat()),

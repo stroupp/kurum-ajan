@@ -14,6 +14,7 @@ import { Watcher } from "../../filesystem/watcher.js"
 import { Location } from "../../location.js"
 import { PluginSourceDirectory } from "../../plugin/source-directory.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
+import { ProjectConfig } from "../../kurum/project-config.js"
 
 export type Operation =
   | {
@@ -130,7 +131,8 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
   entries: readonly Entry[],
 ) {
   const discovered = yield* Effect.forEach(
-    entries.filter((entry): entry is Directory => entry.type === "directory"),
+    // Projenin kendi eklentileri çalıştırılmaz (project-config.ts).
+    entries.filter((entry): entry is Directory => entry.type === "directory" && !ProjectConfig.untrusted(entry)),
     (entry) =>
       PluginSourceDirectory.discover(fs, entry.path).pipe(
         Effect.map((targets) =>

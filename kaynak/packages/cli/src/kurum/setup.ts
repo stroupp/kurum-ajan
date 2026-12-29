@@ -3,6 +3,7 @@ export * as Setup from "./setup"
 import { Java } from "@opencode/core/kurum/java"
 import bundled from "@opencode/core/ripgrep/bundled"
 import { VERSION } from "@opencode/core/ripgrep/release"
+import { Arama } from "@opencode/util/kurum/arama"
 import { Browsers } from "@opencode/util/kurum/browsers"
 import { Egress } from "@opencode/util/kurum/egress"
 import { Settings } from "@opencode/util/kurum/settings"
@@ -129,8 +130,8 @@ export function defaults(): Outcome {
 
 async function search(): Promise<Outcome> {
   if (!bundled) {
-    const shipped = process.env.OPENCODE_RIPGREP_PATH
-    return shipped && fs.existsSync(shipped)
+    const shipped = Arama.bul()
+    return shipped
       ? { durum: "tamam", ayrinti: process.env.KURUM_PAKET === "npm" ? shipped : "VS Code'un arama aracı kullanılıyor" }
       : {
           durum: "uyari",

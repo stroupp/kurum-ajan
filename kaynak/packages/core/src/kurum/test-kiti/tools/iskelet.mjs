@@ -2,7 +2,7 @@
 // Sets up a Selenide + Cucumber test project, or completes one that exists. Every file is written
 // only when it is missing, so the command can be repeated; nothing that is there is changed.
 //
-//   node tools/iskelet.mjs --paket com.ornek.testler [--tarayici chrome|edge] [--yonlendirme yol|hash] [--ad <name>]
+//   node tools/iskelet.mjs --paket com.ornek.testler [--tarayici chrome|edge] [--yonlendirme yol|hash] [--ad <name>] [--veritabani]
 //
 // A project that already has a Cucumber runner keeps its own package, layout and pom.xml; it only
 // gets the helpers the kit needs, and what is missing in its pom.xml is reported.
@@ -64,10 +64,18 @@ else put(`${javaRoot}/hooks/ServiceCalls.java`, fromKit('hooks/ServiceCalls.java
 if (has(/shadowDeepCss/) && has(/byTestId/)) kept.push('byTestId yardımcısı (projede var)');
 else put(`${javaRoot}/support/Shell.java`, fromKit('support/Shell.java'));
 
+// Tests read the database through this class; it only runs SELECT.
+if (options.veritabani) {
+  if (has(/HEAL_DB_DRIVER_JAR/)) kept.push('Database (projede var)');
+  else put(`${javaRoot}/support/Database.java`, fromKit('support/Database.java'));
+}
+// A project of its own may keep one browser open on purpose; only the kit's own projects get a clean one per scenario.
+if (!has(/closeWebDriver\(\)/) && (!runner || has(/@Given\("uygulama açılır"\)/))) put(`${javaRoot}/hooks/BrowserHooks.java`, fromKit('hooks/BrowserHooks.java'));
+
 if (!existsSync(configFile)) put('heal.config.json', `${JSON.stringify({ testIdAttribute: attribute, testIdFormat: settings.testIdFormat, testIdPrefix: settings.testIdPrefix }, null, 2)}\n`);
 const ignoreFile = path.join(testsRoot, '.gitignore');
 const ignored = existsSync(ignoreFile) ? readFileSync(ignoreFile, 'utf8').split(/\r?\n/).map(line => line.trim().replace(/^\//, '').replace(/\/$/, '')) : [];
-const missing = ['target/', 'build/', 'heal-logs/', 'heal-gunluk.jsonl', 'heal-bilesenler.json', 'heal.env', 'engeller.md', 'otomasyon/plan.json'].filter(line => !ignored.includes(line.replace(/\/$/, '')));
+const missing = ['target/', 'build/', 'heal-logs/', 'heal-gunluk.jsonl', 'heal-bilesenler.json', 'heal.env', 'engeller.md', 'otomasyon/plan.json', 'otomasyon/takilan/', 'otomasyon/rapor/'].filter(line => !ignored.includes(line.replace(/\/$/, '')));
 if (missing.length) {
   const body = existsSync(ignoreFile) ? readFileSync(ignoreFile, 'utf8') : '';
   appendFileSync(ignoreFile, `${body && !body.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`, 'utf8');
@@ -208,6 +216,9 @@ public class AppPage {
     /** Uygulama açıkken bir sayfanın adresine gider, örneğin "/limitler". */
     public void openPage(String route) {
         String base = baseUrl().replaceAll("[#/]+$", "");
+        // Uygulamanın adresi kökünü ("/portal") zaten içeriyorsa sayfa adresindeki aynı kök yinelenmez.
+        String root = java.net.URI.create(base).getPath();
+        if (!root.isEmpty() && (route.equals(root) || route.startsWith(root + "/"))) base = base.substring(0, base.length() - root.length());
         open(base + (ROUTE_PREFIX.isEmpty() ? "" : "/" + ROUTE_PREFIX) + route);
     }
 

@@ -107,6 +107,7 @@ import { ImageTool } from "../kurum/image-tool.js"
 import { JavaTool } from "../kurum/java-tool.js"
 import { KurumPolicy } from "../kurum/policy.js"
 import { TestTool } from "../kurum/test-tool.js"
+import { VeriTool } from "../kurum/veri-tool.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
@@ -248,6 +249,7 @@ const pre = [
   JavaTool.Plugin,
   ImageTool.Plugin,
   TestTool.Plugin,
+  VeriTool.Plugin,
   KurumPolicy.RememberPlugin,
   KurumPolicy.Plugin,
 ] as const satisfies readonly InternalPlugin[]

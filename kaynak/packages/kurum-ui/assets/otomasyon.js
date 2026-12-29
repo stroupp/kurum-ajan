@@ -1,5 +1,5 @@
 // Test otomasyonu sayfası: projeyi seçilen akışta (lokal ya da test ortamı) sayfa sayfa otomatize eder.
-import { $, api, bildir, d, dene, el, onay } from "./ortak.js"
+import { $, api, bildir, d, dene, doldur, el, metinSor, onay } from "./ortak.js"
 
 let islev = {}
 /** app.js verir: donus (sohbete dön), oturumAc, klasorSec, farkGorunumu. */
@@ -63,9 +63,11 @@ function cerceve() {
     el("div", { class: "akis" }, el("div", { class: "sayfa oto", id: "oto" })))
   if (formda) return $("#oto").replaceChildren(form())
   $("#oto").replaceChildren(
-    el("div", { id: "otoAkis" }), el("div", { id: "otoDurum" }), el("div", { id: "otoBekleyen" }),
+    el("div", { id: "otoAkis" }), el("div", { id: "otoDurum" }), el("div", { id: "otoGece" }), el("div", { id: "otoBekleyen" }),
     el("div", { class: "otoListe" },
-      el("input", { type: "search", placeholder: "Sayfalarda ara", "aria-label": "Sayfalarda ara", value: suzgec, oninput: (e) => { suzgec = e.target.value; guncelle() } }),
+      el("div", { class: "dugmeler" },
+        el("input", { type: "search", placeholder: "Sayfalarda ara", "aria-label": "Sayfalarda ara", value: suzgec, oninput: (e) => { suzgec = e.target.value; guncelle() } }),
+        el("button", { onclick: sayfaEkle }, "Sayfa ekle")),
       el("div", { id: "otoTablo" })),
     el("details", { id: "otoGunluk" }, el("summary", {}, "Neler yapıldı"), el("ol", {})))
   guncelle()
@@ -76,7 +78,7 @@ function bolum(id, veri, ciz) {
   const iz = JSON.stringify(veri)
   if (sonCizim[id] === iz) return
   sonCizim[id] = iz
-  $(`#${id}`)?.replaceChildren(...[ciz()].flat().filter(Boolean))
+  if ($(`#${id}`)) doldur($(`#${id}`), ciz())
 }
 
 function guncelle() {
@@ -85,17 +87,21 @@ function guncelle() {
   const secili = plan.sayfalar.filter((x) => x.secili)
   // Test ortamı akışında program sürümün çıkmasını kendisi izler; lokal akışta sıra kullanıcıdadır.
   const bekliyor = s.acik && ayar.mod === "ortam"
-  bolum("otoDugmeler", [calisiyor, bekliyor, secili.length, plan.sayfalar.length, Object.keys(plan.giris.test).length], () => [
+  const gecen = Object.keys(plan.giris.test).length
+  bolum("otoDugmeler", [calisiyor, bekliyor, secili.length, plan.sayfalar.length, gecen, Boolean(plan.giris.test[ayar.mod])], () => [
     calisiyor || bekliyor
       ? el("button", { onclick: yap(() => islem("durdur")) }, "Durdur")
-      : el("button", { class: "ana", disabled: !secili.length, onclick: yap(() => islem("baslat")) }, Object.keys(plan.giris.test).length ? "Devam et" : "Başlat"),
+      : el("button", { class: "ana", disabled: !secili.length, onclick: yap(() => islem("baslat")) }, gecen ? "Devam et" : "Başlat"),
+    plan.giris.test[ayar.mod] ? el("button", { disabled: calisiyor, title: "Biten bütün testleri birlikte koşar", onclick: yap(() => islem("hepsini-kos")) }, "Hepsini koş") : null,
+    gecen ? el("button", { onclick: raporAc }, "Rapor") : null,
     el("button", { disabled: calisiyor, onclick: yap(() => islem("kesfet")) }, plan.sayfalar.length ? "Sayfaları yenile" : "Sayfaları bul"),
     el("button", { disabled: calisiyor, onclick: () => { formda = true; sonCizim = {}; cerceve() } }, "Ayarlar"),
   ])
   bolum("otoAkis", [ayar.mod, ayar.lokal.adres, ayar.ortam, calisiyor, ayar.ui], () => akisSecimi(ayar.mod, calisiyor, yapMod))
   bolum("otoDurum", [s, secili.length, secili.filter((x) => x.tamam).length], () => durumSeridi(secili, s))
-  bolum("otoBekleyen", [plan, calisiyor, ayar.mod, s.ekle], () => bekleyenler(plan, calisiyor, ayar.mod, s.ekle))
-  bolum("otoTablo", [plan.sayfalar, s.sayfa, suzgec, ayar.mod], () => tablo(plan.sayfalar, s))
+  bolum("otoGece", [ayar.zaman, v.sonraki, plan.gece, s.gece], () => geceSeridi(ayar.zaman, plan.gece, s))
+  bolum("otoBekleyen", [plan, calisiyor, ayar.mod, ayar.derinlik, s.ekle], () => bekleyenler(plan, calisiyor, ayar.mod, s.ekle))
+  bolum("otoTablo", [plan.sayfalar, s.sayfa, s.oku, suzgec, ayar.mod], () => tablo(plan.sayfalar, s))
   bolum("otoGunluk", s.gunluk, () => [el("summary", {}, "Neler yapıldı"),
     el("ol", {}, [...s.gunluk].reverse().map((x) => el("li", {}, el("small", {}, new Date(x.zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })), " ", x.metin)))])
 }
@@ -123,11 +129,128 @@ function durumSeridi(secili, s) {
   const tamam = secili.filter((x) => x.tamam).length
   return [
     secili.length ? el("div", { class: "ilerleme" }, el("progress", { max: secili.length, value: tamam, "aria-label": "Tamamlanan sayfalar" }), el("span", {}, `${tamam} / ${secili.length} sayfa tamam`)) : null,
-    s.calisiyor
+    s.bekleme
+      ? el("div", { class: "serit" }, el("span", {}, `${s.bekleme.neden} Saat ${saat(s.bekleme.bitis)} olunca yeniden denenecek.`), el("button", { onclick: yap(() => islem("simdi-dene")) }, "Şimdi dene"))
+      : s.calisiyor
       ? el("div", { class: "serit" }, el("span", { class: "calisanIs" }, s.izin ? "Ajan izin bekliyor" : s.adim || "Hazırlanıyor"), s.oturum ? el("button", { onclick: () => islev.oturumAc(s.oturum) }, "Ajanı izle") : null)
       : s.not ? el("div", { class: s.hata ? "hata-kutu" : "serit", style: "white-space:pre-wrap" }, s.not) : null,
   ]
 }
+
+const saat = (zaman) => new Date(zaman).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
+const GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+const gunSaat = (zaman) => `${new Date(zaman).toLocaleDateString("tr-TR", { weekday: "long" })} ${saat(zaman)}`
+/** Kendiliğinden başlama saati ve son gecenin özeti. */
+function geceSeridi(z, son, s) {
+  const ayarla = el("button", { onclick: () => geceAyari(z) }, z.acik ? "Değiştir" : "Saat ver")
+  const ozet = son?.bitir ? ` Son çalışma ${gunSaat(son.basla)} ile ${saat(son.bitir)} arası: ${son.gecen.length} sayfa geçti${son.takilan.length ? `, ${son.takilan.length} sayfa takıldı` : ""}.` : ""
+  return el("div", { class: "serit" }, el("span", {}, s.gece
+    ? `Gece çalışması sürüyor; saat ${saat(s.gece.bitir)} olunca yeni sayfaya başlanmaz.`
+    : `${z.acik ? `Kendiliğinden başlayacak: ${v.sonraki ? gunSaat(v.sonraki) : z.basla}, bitiş ${z.bitir}.` : "Kendiliğinden başlama kapalı. Mesai dışında çalışması için saat verebilirsiniz."}${ozet}`), ayarla)
+}
+function geceAyari(z) {
+  const kutu = $("#klasor")
+  const acik = el("input", { type: "checkbox", checked: z.acik })
+  const basla = el("input", { type: "time", required: true, value: z.basla })
+  const bitir = el("input", { type: "time", required: true, value: z.bitir })
+  const gunler = GUNLER.map((ad, i) => el("input", { type: "checkbox", value: String(i + 1), checked: z.gunler.includes(i + 1) }))
+  doldur(kutu, el("h2", {}, "Kendiliğinden başlasın"),
+    el("form", { class: "otoForm", onsubmit: dene(async (e) => {
+      e.preventDefault()
+      await islem("zaman", { zaman: { acik: acik.checked, basla: basla.value, bitir: bitir.value, gunler: gunler.filter((x) => x.checked).map((x) => Number(x.value)) } })
+      kutu.close()
+      await yukle()
+      guncelle()
+    }) },
+      el("label", { class: "secim" }, acik, el("span", {}, "Seçtiğim günlerde kendiliğinden başlasın")),
+      el("div", { class: "alanlar tek iki" }, el("label", {}, "Başlama", basla), el("label", {}, "Bitiş", bitir, el("small", {}, "Bu saatte yeni sayfaya başlanmaz; süren sayfa bitirilir."))),
+      el("fieldset", { class: "gunler" }, el("legend", {}, "Başladığı günler"), GUNLER.map((ad, i) => el("label", {}, gunler[i], ad))),
+      el("p", { class: "aciklama" }, "Bilgisayar açık ve uyanık, Kurum Ajan da açık kalmalı; ekranı kilitleyebilirsiniz. Test ortamı ya da model yanıt vermezse program bekleyip yeniden dener. İş bitince bütün testler bir kez birlikte koşulur."),
+      el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => kutu.close() }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, "Kaydet"))))
+  kutu.showModal()
+}
+
+const raporAc = dene(async () => {
+  const c = await islem("rapor")
+  const kutu = $("#klasor")
+  // Rapor kendi başına bir sayfadır; içindeki metin arayüzde betik çalıştıramasın diye kapalı çerçevede açılır.
+  const cerceve = el("iframe", { class: "rapor", title: "Durum raporu", srcdoc: c.html })
+  cerceve.setAttribute("sandbox", "allow-same-origin allow-modals")
+  kutu.classList.add("genisPencere")
+  kutu.addEventListener("close", () => kutu.classList.remove("genisPencere"), { once: true })
+  doldur(kutu, el("h2", {}, "Durum raporu"), cerceve, el("small", {}, `Kaydedildi: ${c.dosya}`),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }),
+      el("button", { onclick: dene(async () => { await navigator.clipboard.writeText(c.metin); bildir("Özet kopyalandı.") }) }, "Özeti kopyala"),
+      d.durum.eklenti ? null : el("button", { onclick: () => cerceve.contentWindow.print() }, "Yazdır ya da PDF"),
+      el("button", { class: "ana", onclick: () => kutu.close() }, "Kapat")))
+  kutu.showModal()
+})
+
+/** Koddan çıkarılan kuralların onayı: işaretli olanlar için test yazılır, ötekiler bir daha önerilmez. */
+const kurallarAc = dene(async (ad) => {
+  const c = await islem("kural-goster", { ad })
+  const kutu = $("#klasor")
+  const satirlar = []
+  const govde = el("div", { class: "kurallar" })
+  const satir = (k) => {
+    const not = c.notlar[k.no]
+    const alan = (etiket, deger, ek = {}) => el("label", {}, etiket, el("textarea", { rows: 2, value: deger, ...ek }))
+    const sec = el("input", { type: "checkbox", checked: k.durum !== "red", "aria-label": `${k.no || "Yeni kural"} için test yazılsın` })
+    const kural = alan("Kural", k.kural, { required: true })
+    const kosul = alan("Koşul", k.kosul)
+    const sonuc = alan("Beklenen sonuç", k.sonuc)
+    const kutucuk = el("section", { class: "kuralKarti" },
+      el("header", {}, el("label", { class: "secim" }, sec, el("strong", {}, k.no || "Yeni kural")),
+        k.durum === "red" ? el("span", { class: "etiket" }, "reddedildi") : k.durum === "taslak" && k.no ? el("span", { class: "etiket" }, k.guven === "düşük" ? "taslak, düşük güven" : "taslak") : c.testli.includes(k.no) ? el("span", { class: "tamam" }, "Testi geçiyor") : null,
+        k.kaynak ? el("small", {}, `${k.katman} ${k.kaynak}`) : null),
+      kural, el("div", { class: "ikili" }, kosul, sonuc),
+      c.kod[k.kaynak] ? el("details", {}, el("summary", {}, "Dayandığı kod"), el("pre", {}, c.kod[k.kaynak])) : null,
+      not ? el("div", { class: not.tur === "product-bug" ? "hata-kutu" : "serit" }, el("span", {}, `${not.tur === "product-bug" ? "Uygulama bu kurala uymuyor" : "Test edilemedi"}: ${not.neden}`),
+        el("button", { type: "button", onclick: dene(async () => { await islem("kural-not-sil", { ad, no: k.no }); kutu.close(); await kurallarAc(ad) }) }, "Yeniden dene")) : null)
+    const deger = (label) => label.querySelector("textarea").value.trim()
+    satirlar.push(() => ({ no: k.no, kural: deger(kural), kosul: deger(kosul), sonuc: deger(sonuc), durum: sec.checked ? "onayli" : "red" }))
+    govde.append(kutucuk)
+  }
+  c.kurallar.forEach(satir)
+  const taslak = c.kurallar.filter((k) => k.durum === "taslak").length
+  kutu.classList.add("genisPencere")
+  kutu.addEventListener("close", () => kutu.classList.remove("genisPencere"), { once: true })
+  doldur(kutu, el("h2", {}, `${ad}: iş kuralları`),
+    el("p", { class: "aciklama" }, taslak ? "Model bu kuralları koddan çıkardı. Kod ne yapıyorsa onu söyler, ne yapması gerektiğini siz bilirsiniz: yanlış olanın işaretini kaldırın, eksiğini düzeltin. İşaretli olanlar için test yazılır." : "İşaretli kurallar için test yazılır. Metnini değiştirdiğiniz kuralın testi yeniden yazılır."),
+    c.okuma?.hata ? el("div", { class: "hata-kutu" }, c.okuma.hata) : null,
+    c.okuma && !c.okuma.hata && !c.okuma.sunucu ? el("p", { class: "aciklama" }, "Yalnızca ekranın kodu okundu. Sunucudaki kurallar için Ayarlar'dan sunucu kodunu gösterin.") : null,
+    el("form", { onsubmit: dene(async (e) => {
+      e.preventDefault()
+      await islem("kural-karar", { ad, kurallar: satirlar.map((f) => f()) })
+      kutu.close()
+      bildir("Kurallar kaydedildi.")
+      await yukle()
+      guncelle()
+    }) }, govde, c.kurallar.length ? null : el("p", {}, "Henüz kural yok."),
+      el("small", {}, c.dosya),
+      el("div", { class: "dugmeler" },
+        el("button", { type: "button", onclick: () => { satir({ no: "", kural: "", kosul: "", sonuc: "", durum: "onayli" }); govde.lastChild.scrollIntoView({ block: "nearest" }); govde.lastChild.querySelector("textarea").focus() } }, "Kural ekle"),
+        el("button", { type: "button", onclick: dene(async () => { const y = await islem("kural-oku", { ad }); kutu.close(); bildir(y.sirada ? "Sıraya alındı; şu anki iş bitince okunacak." : "Kod okunuyor."); await yukle(); guncelle(); izle() }) }, c.okuma ? "Koddan yeniden oku" : "Koddan oku"),
+        el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => kutu.close() }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, "Onayla"))))
+  kutu.showModal()
+})
+
+/** Sayfanın testi koşarken yaptığı servis çağrıları. */
+const servislerAc = dene(async (ad) => {
+  const { uclar } = await islem("servisler", { ad })
+  const kutu = $("#klasor")
+  kutu.classList.add("genisPencere")
+  kutu.addEventListener("close", () => kutu.classList.remove("genisPencere"), { once: true })
+  doldur(kutu, el("h2", {}, `${ad}: servis çağrıları`),
+    el("p", { class: "aciklama" }, "Testin son koşusunda sayfanın çağırdığı servisler. Yanıtlar bu bilgisayarda durur; test projesine ve Git'e girmez."),
+    el("div", { class: "kaydir" }, uclar.map((u) => el("details", { class: "arac" },
+      el("summary", {}, el("b", {}, u.yontem), el("span", {}, u.adres), el("i", { class: u.durumlar.some((x) => x >= 400 || x === 0) ? "yok" : "" }, `${u.durumlar.join(", ")} · ${u.sayi} kez · ${u.ms} ms`)),
+      u.alanlar.length ? el("table", { class: "kayit duz" }, el("tbody", {}, u.alanlar.map((a) => el("tr", {}, el("td", {}, el("code", {}, a.ad)), el("td", {}, a.tur), el("td", {}, a.ornek))))) : null,
+      u.yanit ? el("details", {}, el("summary", {}, "Son yanıt"), el("pre", {}, u.yanit)) : null)),
+      uclar.length ? null : el("p", {}, "Kayıtlı çağrı yok.")),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
+  kutu.showModal()
+})
 
 const sayi = (n, ad) => `${n} ${ad}`
 function bekleyenler(plan, calisiyor, mod, ekle) {
@@ -162,6 +285,15 @@ function bekleyenler(plan, calisiyor, mod, ekle) {
               el("button", { onclick: yap(async () => (await onay("Bu modülün test-id'leri test ortamına çıktı mı?", "Evet, çıktı")) && islem("ortamda", { ad: m.ad })) }, "Ortama çıktı")])))
     }
   }
+  if (v.ayar.derinlik === "kural") {
+    const taslak = plan.sayfalar.filter((x) => x.secili && x.kural.taslak)
+    if (taslak.length) kartlar.push(el("div", { class: "kart" }, el("h3", {}, "İş kuralı onayı"),
+      el("p", {}, `${sayi(taslak.length, "sayfada")} ${sayi(taslak.reduce((n, x) => n + x.kural.taslak, 0), "kural koddan çıkarıldı")}. Onayladıklarınız için test yazılır.`),
+      el("ul", { class: "otoModul" }, taslak.map((x) => el("li", {}, el("span", {}, el("strong", {}, x.ad), ` ${x.kural.taslak} kural`), el("button", { class: "ana", onclick: () => kurallarAc(x.ad) }, "İncele"))))))
+    const uymayan = plan.sayfalar.flatMap((x) => Object.entries(x.secili ? x.kuralNot ?? {} : {}).filter(([, n]) => n.tur === "product-bug").map(([no, n]) => ({ x, no, n })))
+    if (uymayan.length) kartlar.push(el("div", { class: "kart" }, el("h3", {}, "Uygulama iş kuralına uymuyor olabilir"),
+      el("ul", { class: "otoModul" }, uymayan.map(({ x, no, n }) => el("li", {}, el("span", {}, el("strong", {}, `${x.ad} ${no}`), ` ${n.neden}`), el("button", { onclick: () => kurallarAc(x.ad) }, "Kuralı aç"))))))
+  }
   for (const x of plan.sayfalar) if (x.secili && x.engel?.mod === mod) kartlar.push(el("div", { class: "kart" },
     el("h3", {}, `${x.ad}: ${x.engel.tur}`), el("p", { style: "white-space:pre-wrap" }, x.engel.neden),
     el("div", { class: "dugmeler" },
@@ -173,7 +305,7 @@ function bekleyenler(plan, calisiyor, mod, ekle) {
 const idGoster = dene(async (ad, mod) => {
   const c = await islem("id-goster", { ad })
   const kutu = $("#klasor")
-  kutu.replaceChildren(el("h2", {}, `${ad}: eklenecek test-id'ler`),
+  doldur(kutu, el("h2", {}, `${ad}: eklenecek test-id'ler`),
     mod === "ortam" ? el("div", { class: "arac" }, islev.farkGorunumu(c.fark))
       : el("div", { class: "kaydir" }, el("table", { class: "kayit duz" }, el("thead", {}, el("tr", {}, ["Dosya", "Eleman", "Test-id"].map((x) => el("th", {}, x)))),
         el("tbody", {}, c.idler.map((x) => el("tr", {}, el("td", {}, `${x.dosya}:${x.satir}`), el("td", {}, `<${x.eleman}>`), el("td", {}, el("code", {}, x.id))))))),
@@ -188,7 +320,10 @@ function sayfaDurumu(x, s) {
   if (x.engel?.mod === v.ayar.mod) return ["yok", x.engel.tur]
   if (x.tamam) return ["tamam", `Tamam, ${x.test[v.ayar.mod].senaryo} senaryo`]
   if (x.bekleyen) return ["", BEKLEYEN[x.bekleyen] + (x.yazilan ? ", test yazıldı" : "")]
-  if (x.kismi) return ["", "Açılış testi geçti"]
+  if (s.oku.includes(x.ad)) return ["", "Kuralları okunacak"]
+  if (x.kural.okunamadi) return ["yok", "Kuralları okunamadı"]
+  if (x.kismi && v.ayar.derinlik === "kural" && x.kural.taslak) return ["", "Kural onayı bekliyor"]
+  if (x.kismi) return ["", x.test[v.ayar.mod].seviye === "acilis" ? "Açılış testi geçti" : "Ana akış geçti"]
   return ["soluk", x.yazilan ? "Koşulacak" : "Sırada"]
 }
 
@@ -205,12 +340,43 @@ function tablo(sayfalar, s) {
       const [sinif, yazi] = sayfaDurumu(x, s)
       return el("tr", {},
         el("td", {}, el("input", { type: "checkbox", checked: x.secili, "aria-label": `${x.ad} sayfasını otomatize et`, onchange: (e) => sec([x], e.target.checked)() })),
-        el("td", { title: x.dosya }, el("strong", {}, x.ad), el("small", {}, x.rota || x.dosya)),
+        el("td", { title: x.dosya }, el("strong", {}, x.ad), el("small", {}, x.rota || "Adres bilinmiyor",
+          el("button", { class: "bag", "aria-label": `${x.ad} sayfasının adresini düzelt`, onclick: () => adresDuzelt(x) }, "Düzelt"),
+          x.elle ? el("button", { class: "bag", "aria-label": `${x.ad} sayfasını listeden kaldır`, onclick: yap(() => islem("sayfa-sil", { ad: x.ad })) }, "Kaldır") : null)),
         el("td", {}, x.modul), el("td", {}, [x.tur, x.zorluk].filter(Boolean).join(", ")),
         el("td", {}, `${x.id.var} / ${x.id.toplam}`),
-        el("td", { class: sinif }, yazi, x.oturum ? el("button", { class: "bag", onclick: () => islev.oturumAc(x.oturum) }, "Sohbet") : null,
+        el("td", { class: sinif }, yazi,
+          x.kural.onayli + x.kural.taslak + x.kural.red || v.ayar.derinlik === "kural" ? el("button", { class: "bag", onclick: () => kurallarAc(x.ad) }, x.kural.onayli ? `Kurallar ${x.kural.testli}/${x.kural.onayli}` : "Kurallar") : null,
+          x.servis ? el("button", { class: "bag", onclick: () => servislerAc(x.ad) }, "Servisler") : null,
+          x.oturum ? el("button", { class: "bag", onclick: () => islev.oturumAc(x.oturum) }, "Sohbet") : null,
           x.secili && !x.tamam && !x.engel && x !== sayfalar[0] ? el("button", { class: "bag", title: "Bu sayfa önce yapılsın", "aria-label": `${x.ad} sayfasını öne al`, onclick: yap(() => islem("one-al", { ad: x.ad })) }, "Öne al") : null))
     })))
+}
+
+const adresDuzelt = dene(async (x) => {
+  const rota = (await metinSor(`${x.ad} sayfasının adresi${x.yazilan ? " (testi yeni adresle yeniden yazılır)" : ""}`, x.rota || "/"))?.trim()
+  if (!rota || rota === x.rota) return
+  await yap(() => islem("adres", { ad: x.ad, rota }))()
+})
+
+/** Koddan bulunamayan sayfa: dosyası ve adresi elle verilir. */
+function sayfaEkle() {
+  const kutu = $("#klasor")
+  const dosya = el("input", { required: true, placeholder: "src/pages/LimitPage.tsx" })
+  const rota = el("input", { required: true, placeholder: "/limitler" })
+  doldur(kutu, el("h2", {}, "Sayfa ekle"),
+    el("form", { class: "otoForm", autocomplete: "off", onsubmit: dene(async (e) => {
+      e.preventDefault()
+      await islem("sayfa-ekle", { dosya: dosya.value, rota: rota.value })
+      kutu.close()
+      await yukle()
+      guncelle()
+    }) },
+      el("div", { class: "alanlar tek" },
+        el("label", {}, "Sayfanın dosyası", dosya, el("small", {}, "UI projesinin kök klasörüne göre.")),
+        el("label", {}, "Adresi", rota, el("small", {}, "Tarayıcıda uygulama adresinden sonra gelen bölüm."))),
+      el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => kutu.close() }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, "Ekle"))))
+  kutu.showModal()
 }
 
 // ---- ayar formu ----
@@ -262,7 +428,11 @@ function form() {
       alan("Kullanıcı adı", a.kullanici, (x) => (a.kullanici = x)),
       el("label", {}, "Parola", el("input", { type: "password", autocomplete: "new-password", placeholder: v.parola ? "Kayıtlı; değiştirmek için yazın" : "", oninput: (e) => (parola = e.target.value) }))),
     el("h2", {}, "Kapsam"),
-    el("div", { class: "alanlar tek" }, secim("Ne kadar derin?", a.derinlik, (x) => (a.derinlik = x), [["ana", "Açılış testi, sonra ana akış ve alan doğrulamaları"], ["acilis", "Yalnızca açılış testi"]], "Önce bütün sayfaların açılış testi yazılır, ana akışlar ondan sonra başlar.")),
+    el("div", { class: "alanlar tek" }, secim("Ne kadar derin?", a.derinlik, (x) => (a.derinlik = x), [["ana", "Açılış testi, sonra ana akış ve alan doğrulamaları"], ["kural", "Bunlara ek olarak onayladığım iş kuralları"], ["acilis", "Yalnızca açılış testi"]], "Önce bütün sayfaların açılış testi yazılır, ana akışlar ondan sonra başlar. İş kurallarını model koddan çıkarır, siz onaylamadan test yazılmaz.")),
+    v.veritabanlari.length
+      ? el("fieldset", { class: "gunler" }, el("legend", {}, "Okunabilecek test veritabanları"), v.veritabanlari.map((k) => el("label", {}, el("input", { type: "checkbox", checked: a.kaynaklar.includes(k.ad), onchange: (e) => (a.kaynaklar = e.target.checked ? [...a.kaynaklar, k.ad] : a.kaynaklar.filter((x) => x !== k.ad)) }), `${k.ad} (${k.sema})`)),
+          el("small", {}, "Ajan tabloları okur, testler kaydın yazıldığını SELECT ile doğrular. Hiçbir şey değiştirilmez."))
+      : el("p", { class: "aciklama" }, "Testlerin kaydı veritabanında da doğrulaması için önce Ayarlar, Veritabanı sayfasından test veritabanını ekleyin."),
     el("details", {}, el("summary", {}, "Gelişmiş"), el("div", { class: "alanlar tek" },
       alan("Test projesinin klasörü", a.test, (x) => (a.test = x), "Boşsa kurulur; var olan Selenide + Cucumber projesi de olur.", { required: true }),
       alan("Java paketi", a.paket, (x) => (a.paket = x), "Yalnızca yeni kurulan projede kullanılır."),
@@ -270,6 +440,8 @@ function form() {
       alan("Tarayıcı sürücüsü", a.surucu, (x) => (a.surucu = x), "Tarayıcınızla aynı ana sürümde olmalı.", { placeholder: "C:\\araclar\\msedgedriver.exe" }),
       alan("Java 17+ klasörü", a.java, (x) => (a.java = x), v.bulunan.java ? `Boş bırakılırsa: ${v.bulunan.java}` : "Bu bilgisayarda bulunamadı; yolunu yazın."),
       alan("Maven (mvn.cmd)", a.maven, (x) => (a.maven = x), v.bulunan.maven ? `Boş bırakılırsa: ${v.bulunan.maven}` : "Bu bilgisayarda bulunamadı; projede mvnw.cmd yoksa yolunu yazın."),
+      alan("Sunucu kodu: BFF (isteğe bağlı)", a.sunucu.bff, (x) => (a.sunucu.bff = x), "İş kuralları buradan da okunur. Klasör ya da Bitbucket adresi; dal için sonuna #develop ekleyin.", { placeholder: "C:\\projeler\\limit-bff" }),
+      alan("Sunucu kodu: BE (isteğe bağlı)", a.sunucu.be, (x) => (a.sunucu.be = x), "", { placeholder: "https://bitbucket.kurum/scm/proje/limit-servis.git#develop" }),
       alan("Maven settings.xml", a.mavenAyar, (x) => (a.mavenAyar = x), "Boş bırakılırsa kullanıcı klasörünüzdeki .m2\\settings.xml kullanılır."))),
     el("div", { class: "dugmeler" }, el("button", { class: "ana", type: "submit" }, v.kayitli ? "Kaydet" : "Kaydet ve sayfaları bul"),
       v.kayitli ? el("button", { type: "button", onclick: () => otomasyonAc() }, "Vazgeç") : null))

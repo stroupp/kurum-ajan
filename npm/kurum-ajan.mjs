@@ -14,6 +14,13 @@ const altKlasorler = (klasor) => {
     return []
   }
 }
+const zaman = (dosya) => {
+  try {
+    return fs.statSync(dosya).mtimeMs
+  } catch {
+    return 0
+  }
+}
 const vscode = [
   ...[process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs"), process.env.ProgramFiles, process.env["ProgramFiles(x86)"]]
     .filter(Boolean).flatMap((kok) => ["Microsoft VS Code", "Microsoft VS Code Insiders"].map((ad) => path.join(kok, ad))),
@@ -43,8 +50,9 @@ function vscodeNode() {
 /** Dosya araması için ripgrep: önce kullanıcının gösterdiği, sonra VS Code'un içindeki, sonra PATH'teki. */
 function aramaAraci() {
   if (process.env.OPENCODE_RIPGREP_PATH) return process.env.OPENCODE_RIPGREP_PATH
-  // Yeni VS Code sürümleri uygulamayı sürüm adlı bir alt klasörde tutar.
-  for (const kok of new Set(vscode.flatMap((k) => [k, ...altKlasorler(k)])))
+  // Yeni VS Code sürümleri uygulamayı sürüm adlı bir alt klasörde tutar; güncellemeden kalan eski klasör her an silinebilir.
+  const surumler = [...new Set(vscode.flatMap((k) => [k, ...altKlasorler(k)]))].map((kok) => [kok, zaman(path.join(kok, "resources", "app", "package.json"))])
+  for (const [kok] of surumler.filter(([, z]) => z).sort((a, b) => b[1] - a[1]))
     for (const paket of ["node_modules.asar.unpacked", "node_modules"])
       for (const parca of [["@vscode", "ripgrep-universal", "bin", `win32-${process.arch}`], ["@vscode", "ripgrep", "bin"]]) {
         const dosya = path.join(kok, "resources", "app", paket, ...parca, "rg.exe")

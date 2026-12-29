@@ -20,9 +20,17 @@ Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ajanı. OpenCode 2.6.6'
   modeline gönderilir. Göz modeli, kullanıcının girdiği LLM sunucusunun kendi listesinden bulunur; `kapali` içinde `gorsel` varsa aranmaz.
 - **"Hiç sorma" izin düzeyi** (varsayılan kapalı) bütün onayları kaldırır; dışa aktarım yasakları ve ağ kilidi sürer. Kapatmak için `kapali`
   listesine `hicsorma` ekleyin.
+- **Açılan projeye güvenilmez.** Projedeki `opencode.json` ve `.opencode` klasöründen yalnızca metin (komut, ajan, beceri, kural dosyası) ve yasak
+  kuralları alınır; eklenti, MCP sunucusu, biçimlendirici, model adresi ve izin gevşeten kurallar yok sayılır.
+- **MCP araçları** "Hiç sorma" dışındaki her düzeyde onay ister.
+- **Parolalar:** ayar dosyaları, komut çıktıları ve araç yanıtlarındaki parola ve anahtarlar modele yer tutucuyla gider. Kalıpla bulunur, tam
+  bir güvence değildir.
 - **Test otomasyonu** yalnızca kullanıcı başlatınca çalışır. UI deposuna, kullanıcının **Bitbucket'a gönder** onayıyla ve yalnızca
   `otomasyon/test-id-<modül>` adlı dalı gönderir; o dalda test-id dışında değişiklik olamaz. Testler için projenin Maven'ı ve görünmez bir tarayıcı çalışır.
-- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM, MCP, test ortamı ve Git adreslerine. Telemetri, güncelleme denetimi ve dış model
+- **Test veritabanı** yalnızca kullanıcı eklerse okunur: tek bir SELECT, salt okunur bağlantı, yalnızca kurum ağındaki adres. Parola VS Code'un
+  gizli kasasında durur, modele gitmez.
+- **Bildirim:** iş bitince ya da ajan onay beklerken VS Code'un kendi bildirimi gösterilir; içeriği sohbetin adıdır.
+- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM, MCP, test ortamı, test veritabanı ve Git adreslerine. Telemetri, güncelleme denetimi ve dış model
   listesi yoktur. Ajanın çalıştırdığı bir program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
 - **Anahtar** VS Code'un gizli kasasında saklanır. Sohbetler, okunan dosya parçaları ve denetim kaydı VS Code'un bu eklentiye ayırdığı veri
   klasöründe şifresiz durur.

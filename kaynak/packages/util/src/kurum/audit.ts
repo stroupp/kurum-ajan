@@ -15,7 +15,10 @@ const directory = () => path.join(Settings.root(), "denetim")
 const digest = (value: string) => createHash("sha256").update(value).digest("hex")
 
 const SECRET = /((?:parola|şifre|sifre|password|passwd|pwd|secret|token|api[_-]?key|authorization)["']?\s*[:=]\s*["']?)[^\s"',;]+/gi
-export const mask = (value: string) => value.replace(SECRET, "$1***")
+/** `Authorization: Bearer X` ve `https://kullanici:parola@sunucu`: değer, adın hemen ardında değildir. */
+const CREDENTIAL = /((?:bearer|basic)\s+)[^\s"',;]{4,}/gi
+const URL_PASSWORD = /(:\/\/[^\s:/@"']{1,200}:)[^\s@/"']{1,200}(?=@)/g
+export const mask = (value: string) => value.replace(CREDENTIAL, "$1***").replace(URL_PASSWORD, "$1***").replace(SECRET, "$1***")
 
 /** Araç girdisini özetler: uzun metinler yerine uzunluk ve özet yazılır. */
 export function summarize(input: unknown): unknown {

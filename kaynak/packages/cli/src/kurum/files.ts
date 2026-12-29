@@ -1,7 +1,9 @@
 export * as ProjectFiles from "./files"
 
 import { Settings } from "@opencode/util/kurum/settings"
+import { Arama } from "@opencode/util/kurum/arama"
 import { Global } from "@opencode/util/global"
+import { fileDiff } from "@opencode/core/tool/plugin/file-diff"
 import { execFile, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
@@ -121,10 +123,141 @@ export function change(root: string, action: string, relative: string, target: s
   throw new FileError("Bilinmeyen işlem.")
 }
 
+interface Hunk {
+  readonly oldStart: number
+  readonly newStart: number
+  readonly before: string[]
+  readonly after: string[]
+  /** Baştaki ve sondaki ortak satır sayısı. */
+  readonly head: number
+  readonly tail: number
+  /** Eski ya da yeni hal satır sonu olmadan bitiyor. */
+  readonly oldOpen: boolean
+  readonly newOpen: boolean
+}
+
+function parseHunks(patch: string): Hunk[] {
+  const hunks: { oldStart: number; newStart: number; lines: string[] }[] = []
+  for (const line of patch.split("\n")) {
+    const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
+    if (header) hunks.push({ oldStart: Number(header[1]), newStart: Number(header[2]), lines: [] })
+    else if (/^[ +\-\\]/.test(line)) hunks.at(-1)?.lines.push(line.replace(/\r$/, ""))
+  }
+  return hunks.map(({ lines, ...start }) => {
+    const open = (signs: string) => lines.some((line, index) => line[0] === "\\" && signs.includes(lines[index - 1]?.[0] ?? "\n"))
+    const body = lines.filter((line) => line[0] !== "\\")
+    const first = body.findIndex((line) => line[0] !== " ")
+    const last = body.findLastIndex((line) => line[0] !== " ")
+    return {
+      ...start,
+      before: body.filter((line) => line[0] !== "+").map((line) => line.slice(1)),
+      after: body.filter((line) => line[0] !== "-").map((line) => line.slice(1)),
+      head: Math.max(first, 0),
+      tail: last < 0 ? 0 : body.length - 1 - last,
+      oldOpen: open("- "),
+      newOpen: open("+ "),
+    }
+  })
+}
+
+/**
+ * Bir değişikliğin parçalarını geri alır (`geri`) ya da yeniden uygular (`ileri`). Parça dosyada birebir bulunmazsa hiçbir
+ * şey yazılmaz: sonradan yapılmış bir düzenlemenin üstüne gidilmez.
+ */
+export function applyPatch(root: string, relative: string, patch: string, status: string, direction: "geri" | "ileri") {
+  const file = inside(root, relative)
+  const hunks = parseHunks(patch)
+  if (hunks.length === 0) throw new FileError("Bu değişikliğin ayrıntısı yok; dosyayı elle düzenleyin.")
+  const back = direction === "geri"
+  const exists = fs.existsSync(file)
+  const moved = new FileError(`Bu bölüm dosyada artık birebir durmuyor; ${back ? "daha önce geri alınmış" : "zaten uygulanmış"} ya da sonradan değişmiş olabilir. Dosyayı açıp elle düzenleyin.`, 409)
+  // Değişiklik dosyayı oluşturduysa geri almak dosyayı kaldırır; sildiyse geri getirir.
+  const creates = status === (back ? "deleted" : "added")
+  const removes = status === (back ? "added" : "deleted")
+  if (exists === creates) throw moved
+  const current = exists ? read(root, relative) : undefined
+  if (current && (current.durum !== "metin" || current.metin === undefined)) throw new FileError("Bu dosya metin olarak düzenlenemiyor.")
+  const text = current?.metin ?? ""
+  const crlf = text.includes("\r\n")
+  const lines = text === "" ? [] : text.split("\n").map((line) => line.replace(/\r$/, ""))
+  // Alttan yukarı: üstteki parçaların satır numaraları kaymaz.
+  for (const hunk of hunks.toReversed()) {
+    const [from, to] = back ? [hunk.after, hunk.before] : [hunk.before, hunk.after]
+    const wanted = Math.max(0, (back ? hunk.newStart : hunk.oldStart) - 1)
+    const place = (block: readonly string[], near?: number) => {
+      const fits = (at: number) => block.every((line, index) => lines[at + index] === line)
+      if (near !== undefined && fits(near)) return near
+      const hits = lines.flatMap((_, at) => (at + block.length <= lines.length && fits(at) ? [at] : []))
+      return hits.length === 1 ? hits[0] : undefined
+    }
+    let at = from.length === 0 ? (lines.filter(Boolean).length === 0 ? 0 : undefined) : place(from, wanted)
+    let [old, next] = [from, to]
+    if (at === undefined && (hunk.head || hunk.tail)) {
+      // Çevresinin bir bölümü değişmiş olabilir. Hemen üstündeki ya da altındaki satır tutmalı: aynı metin başka bir yerde de geçebilir.
+      const core = (block: readonly string[]) => block.slice(hunk.head, block.length - hunk.tail)
+      old = core(from)
+      next = core(to)
+      const [above, below] = [hunk.head ? from[hunk.head - 1] : undefined, hunk.tail ? from[from.length - hunk.tail] : undefined]
+      const beside = (index: number) => (above?.trim() && lines[index - 1] === above) || (below?.trim() && lines[index + old.length] === below)
+      const hits = old.some((line) => line.trim()) ? lines.flatMap((_, index) => (old.every((line, offset) => lines[index + offset] === line) && beside(index) ? [index] : [])) : []
+      at = hits.length === 1 ? hits[0] : undefined
+    }
+    if (at === undefined) throw moved
+    const last = at + old.length >= lines.length - (lines.at(-1) === "" ? 1 : 0)
+    lines.splice(at, old.length, ...next)
+    if (last && (hunk.oldOpen !== hunk.newOpen || from.length === 0)) {
+      while (lines.at(-1) === "" && lines.length > at + next.length) lines.pop()
+      if (!(back ? hunk.oldOpen : hunk.newOpen) && lines.length) lines.push("")
+    }
+  }
+  if (removes) {
+    if (lines.some((line) => line !== "")) throw moved
+    return change(root, "sil", relative, "")
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, encode(lines.join(crlf ? "\r\n" : "\n"), current?.kodlama ?? "utf-8"))
+  return {}
+}
+
+export interface Degisen {
+  readonly file: string
+  readonly status?: "added" | "deleted" | "modified"
+  readonly additions: number
+  readonly deletions: number
+  readonly patch?: string
+  /** Yalnızca gösterilir; parçaları geri alınamaz. */
+  readonly kilitli?: boolean
+}
+
+/**
+ * Sohbetin başındaki halden dosyanın bugünkü haline değişiklikler. `files` sunucunun kaydettiği farktır ve her dosyanın
+ * bütün satırlarını içerir; sonradan elle geri alınan ya da düzenlenen bölümler de doğru görünsün diye dosya yeniden okunur.
+ */
+export async function sinceStart(root: string, files: readonly Degisen[]): Promise<Degisen[]> {
+  // Sunucu yolları depo köküne göre verir; açık proje deponun alt klasörü olabilir.
+  const prefix = await git(root, ["rev-parse", "--show-prefix"]).then((value) => value.toString("utf8").trim(), () => "")
+  return files.flatMap((item): Degisen[] => {
+    const file = prefix && item.file.startsWith(prefix) ? item.file.slice(prefix.length) : item.file
+    const locked = [{ ...item, file, kilitli: true }]
+    const hunks = item.patch ? parseHunks(item.patch) : []
+    // İkili dosya ya da UTF-8 olmayan eski hal.
+    if (hunks.length !== 1 || item.patch!.includes("\uFFFD")) return locked
+    const exists = fs.existsSync(path.join(root, file))
+    const current = exists ? read(root, file) : undefined
+    if (current && (current.durum !== "metin" || current.metin === undefined)) return locked
+    const lines = hunks[0]!.before
+    const before = lines.length === 0 ? "" : lines.join("\n") + (hunks[0]!.oldOpen ? "" : "\n")
+    const now = current?.metin?.replace(/\r\n/g, "\n") ?? ""
+    const existed = item.status !== "added"
+    if (before === now && existed === exists) return []
+    return existed || exists ? [fileDiff(file, before, now, !existed ? "added" : exists ? "modified" : "deleted")] : []
+  })
+}
+
 function ripgrep() {
   const base = path.join(Global.Path.bin, "ripgrep")
   const found = fs.existsSync(base) ? fs.readdirSync(base).map((name) => path.join(base, name, process.platform === "win32" ? "rg.exe" : "rg")).find((file) => fs.existsSync(file)) : undefined
-  return found ?? "rg"
+  return found ?? Arama.bul() ?? "rg"
 }
 
 export interface Match {
@@ -188,9 +321,10 @@ export function search(root: string, query: string, options: { readonly regex: b
   })
 }
 
+// fsmonitor: hazır .git klasörüyle gelen bir proje, yalnızca açılınca kendi komutunu çalıştırabilirdi.
 const git = (root: string, args: string[], input?: string) =>
   new Promise<Buffer>((resolve, reject) => {
-    const child = execFile("git", ["-c", "core.quotepath=false", ...args], { cwd: root, windowsHide: true, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout, stderr) =>
+    const child = execFile("git", ["-c", "core.quotepath=false", "-c", "core.fsmonitor=false", ...args], { cwd: root, windowsHide: true, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout, stderr) =>
       error
         ? reject(new FileError((error as NodeJS.ErrnoException).code === "ENOENT" ? "Git bulunamadı." : stderr.toString("utf8").trim() || stdout.toString("utf8").trim() || error.message))
         : resolve(stdout),

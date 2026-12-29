@@ -8,4 +8,9 @@ ok("Hiç sorma'da 'sor' kuralı yok", permissions("hic").every((x) => x.effect !
 ok("yasaklar her düzeyde aynı", MODES.every((m) => yasak(m) === yasak("sor")) && yasak("hic").includes("git push"))
 ok("yönetici kapatınca seçilemez, öncekiler seçilir", !modeAllowed("hic", ["hicsorma"]) && modeAllowed("otomatik", ["hicsorma"]) && modeAllowed("hic", []))
 ok("önceden açılmışsa bir alt düzeye iner", modeOf(enforceMode(permissions("hic"), ["hicsorma"])) === "otomatik" && modeOf(enforceMode(permissions("hic"), [])) === "hic" && modeOf(enforceMode(permissions("sor"), ["hicsorma"])) === "sor")
+// Önceki sürümden kalan ayarda MCP kuralı yoktur; kullanıcının düzeyine uyan kural eklenir, düzey değişmez.
+for (const m of MODES) {
+  const yeni = migratePermissions(permissions(m).filter((x) => x.action !== "mcp")) as { action: string; effect: string }[]
+  ok(`güncellemede MCP kuralı eklendi: ${m}`, yeni.filter((x) => x.action === "mcp").map((x) => x.effect).join() === (m === "hic" ? "allow" : "ask") && modeOf(yeni) === m)
+}
 console.log(hata ? `${hata} HATA` : "İZİN DÜZEYLERİ: HEPSİ GEÇTİ"); process.exit(hata ? 1 : 0)

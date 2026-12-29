@@ -14,7 +14,7 @@ The interface and documentation are in Turkish.*
 
 | | VS Code eklentisi | npm paketi | Taşınabilir program |
 | --- | --- | --- | --- |
-| Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [kurum-ajan.tgz](../../releases/latest/download/kurum-ajan.tgz) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/download/v2.6.6-kurum.5/KurumAjan-tasinabilir.zip) (216 MB, önceki sürüm: 2.6.6-kurum.5) |
+| Dosya | [kurum-ajan.vsix](../../releases/latest/download/kurum-ajan.vsix) (8 MB) | [kurum-ajan.tgz](../../releases/latest/download/kurum-ajan.tgz) (8 MB) | [KurumAjan-tasinabilir.zip](../../releases/download/v2.6.6-kurum.5/KurumAjan-tasinabilir.zip) (216 MB, eski sürüm: 2.6.6-kurum.5; sonraki güvenlik düzeltmelerini içermez) |
 | Gereken | VS Code 1.101+ | Node.js 22.15+ ya da eski Node.js ile VS Code 1.101+ | Yok |
 | İçinde `.exe` | Yok | Yok | Var, imzasız |
 | Java hata işaretleme | VS Code'un Java eklentisiyle | Yok | Dahil |
@@ -41,8 +41,14 @@ Hiçbiri yönetici yetkisi istemez. Kurumunuzun yazılım onayı gerekiyorsa kur
 - **Görsel inceleme:** sohbete yapıştırılan ekran görüntüsünü görsel okuyabilen ikinci model inceler, ana model yanıtla işe devam eder.
   Bu model, girdiğiniz sunucunun listesinden kendiliğinden bulunup eklenir.
 - **Test otomasyonu:** React projesinin sayfalarını koddan bulur, eksik test-id'leri onayınızla ekler, Selenide + Cucumber testlerini sayfa
-  sayfa yazıp koşar. Uygulama kendi bilgisayarınızda ya da test ortamında olabilir; akışı siz seçersiniz.
+  sayfa yazıp koşar. Uygulama kendi bilgisayarınızda ya da test ortamında olabilir; akışı siz seçersiniz. İş kurallarını koddan çıkarıp
+  onayınıza sunar, onayladıklarınızı teste çevirir. Seçtiğiniz saatlerde kendiliğinden çalışır ve durumunu raporlar.
+- **Test veritabanı:** Oracle test veritabanını salt okunur sorgular; testler kaydın yazıldığını oradan doğrular.
+- **Günlük kullanım:** ajanın değişikliğini parça parça geri alma, sohbeti Jira ya da mail için dışa aktarma, uzun iş bitince bildirim,
+  ölçülmüş kullanım özeti.
 - **Sunucu kurallarına uyar:** eş zamanlı istek sınırı vardır; 429 gelince 1, 3, sonra 10'ar dakika bekler ve işi kendisi sürdürür.
+- **Güvenli varsayılanlar:** açılan projenin kendi eklentisi, MCP'si ve izinleri çalıştırılmaz; MCP araçları onay ister; ayar dosyalarındaki
+  parolalar modele yer tutucuyla gider.
 - **Kaldığı yerden devam:** yarıda kesilen kurulum ve iş, yeniden açılınca sürer. Hatalar nedeni ve çözümüyle gösterilir.
 
 ## Ağ kilidi ve sınırları
@@ -113,13 +119,25 @@ node test\ajan-yetenek.cjs
 node test\gorus.cjs
 node test\hicsorma.cjs
 node test\gorsel-incele.cjs
+node test\guvenlik.cjs
+bun run test\gizli.ts
 node test\npm-paket.cjs
 node test\otomasyon.cjs lokal <kit klasörü>
 node test\otomasyon.cjs ortam <kit klasörü>
+node test\otomasyon-is.cjs kural <kit klasörü>
+node test\otomasyon-is.cjs gece <kit klasörü>
+node test\otomasyon-is.cjs toplu <kit klasörü>
+node test\gunluk.cjs
+node test\eklenti-kopru.cjs
+node test\ayar-izle.cjs
+bun run test\parca.ts
+bun run test\taban.ts
+bun run test\veri.ts
+bun run test\zaman.ts
 bun run test\izin.ts
 ```
 
-Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın. Kurulu npm paketi için
+`node -r .\gizli-baslat.cjs` ile başlatılan testler ekranda pencere açmaz. Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın. Kurulu npm paketi için
 `KURUM_NPM` değişkenine paketteki `kurum-ajan.mjs` yolunu verip `npm-kip.cjs` kullanın.
 
 ## Lisans

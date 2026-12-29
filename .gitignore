@@ -12,7 +12,8 @@ node_modules/
 /tools/java/cikan/
 
 # Test çıktıları
-/test/veri*
+/test/veri/
+/test/veri-*/
 /test/proje*
 /test/temiz*
 /test/tohum-*

@@ -7,7 +7,7 @@ let degisti = async () => {}
 export const bagla = (islev) => ({ donus, degisti } = islev)
 
 const SAYFALAR = [
-  ["model", "Modeller"], ["izin", "İzinler"], ["arac", "Araçlar"], ["mcp", "MCP"], ["kural", "Kurallar ve hafıza"], ["kayit", "Denetim"], ["durum", "Sistem durumu"],
+  ["model", "Modeller"], ["izin", "İzinler"], ["arac", "Araçlar"], ["mcp", "MCP"], ["veri", "Veritabanı"], ["kural", "Kurallar ve hafıza"], ["kullanim", "Kullanım"], ["kayit", "Denetim"], ["durum", "Sistem durumu"],
 ]
 let sayfa = "model"
 
@@ -58,7 +58,7 @@ export const ayarAc = dene(async (hedef) => {
 })
 
 async function ciz(...ek) {
-  const icerik = await { model: modeller, izin: izinler, arac: araclar, mcp, kural: kurallar, kayit: kayitlar, durum: durumlar }[sayfa](...ek)
+  const icerik = await { model: modeller, izin: izinler, arac: araclar, mcp, veri: veritabani, kural: kurallar, kullanim, kayit: kayitlar, durum: durumlar }[sayfa](...ek)
   $("#ekran").replaceChildren(
     el("div", { class: "ust" }, el("h1", {}, "Ayarlar"), el("button", { onclick: () => donus() }, "Sohbete dön")),
     el("div", { class: "sekmeler", role: "tablist" }, SAYFALAR.map(([id, ad]) =>
@@ -356,6 +356,8 @@ async function araclar() {
       s_java(),
       anahtar("hafiza", "Kalıcı hafıza", "Düzeltmelerinizi ve proje bilgilerini sonraki sohbetlerde hatırlar."),
       anahtar("komutAgi", "Komutların ağını kilitle", "curl, git, npm, pip gibi vekil ayarına uyan araçlar yalnızca iç ağa çıkabilir. Kesin güvence için güvenlik duvarı yine gerekir."),
+      anahtar("gizle", "Parolaları modelden gizle", "Ayar dosyalarındaki parola ve anahtarlar modele GIZLI_… olarak gider; ajan dosyayı düzenleyince gerçek değer korunur. Kalıpla bulunur, hepsini yakalayacağı garanti değildir."),
+      anahtar("haber", "Haber ver", "Pencere arkadayken iş bitince ya da ajan onayınızı beklerken Windows bildirimi gösterir."),
       anahtar("denetim", "Denetim kaydı", "Her araç çağrısını veri\\denetim altına yazar.")),
     gozBolumu(),
     baslik("Kancalar", "Araç çalışmadan önce veya sonra kendi komutunuzu çalıştırır. Önceki kanca sıfırdan farklı kodla biterse işlem durdurulur."),
@@ -430,6 +432,84 @@ async function mcp(duzenlenen) {
   ].flat()
 }
 
+// ---- veritabanı ----
+async function veritabani(duzenlenen) {
+  const v = await api("GET", "/api/kurum/veritabani")
+  // Yeni kaynak ajanın araç listesine ancak yenileme ile girer.
+  const yenile = async (mesaj) => {
+    await api("POST", "/api/location/reload")
+    await ayarAc("veri")
+    bildir(mesaj)
+  }
+  const satir = (k) => {
+    const sonuc = el("small", { role: "status" })
+    const dugme = el("button", { onclick: dene(async () => {
+      dugme.disabled = true
+      sonuc.className = ""
+      sonuc.textContent = "Bağlanıyor…"
+      try {
+        const c = await api("POST", "/api/kurum/veritabani-dene", { ad: k.ad })
+        sonuc.className = c.tablo === 0 ? "uyari" : "tamam"
+        sonuc.textContent = c.tablo === 0 ? "Bağlandı ama şemada görünen tablo yok: şema adı yanlış ya da yetki eksik." : `Bağlandı (${c.ms} ms)${c.tablo ? `, ${c.tablo} tablo görünüyor` : ""}.`
+      } catch (hata) {
+        sonuc.className = "yok"
+        sonuc.textContent = hata.message
+      } finally {
+        dugme.disabled = false
+      }
+    }) }, "Bağlantıyı dene")
+    return el("div", { class: "llm" },
+      el("div", {}, el("strong", {}, k.ad), k.parola ? null : el("span", { class: "etiket" }, "parola yok"), el("small", {}, `${k.adres} · ${k.sema} · ${k.kullanici}`), sonuc),
+      dugme, el("button", { onclick: () => ciz(k) }, "Düzenle"),
+      el("button", { class: "tehlike", onclick: dene(async () => {
+        if (!(await onay(`${k.ad} silinsin mi?`, "Sil"))) return
+        await api("DELETE", "/api/kurum/veritabani-kaynak", { ad: k.ad })
+        await yenile("Silindi.")
+      }) }, "Sil"))
+  }
+  const form = () => {
+    const yeni = duzenlenen === "yeni"
+    const son = v.kaynaklar.at(-1)
+    // Aynı veritabanının ikinci şeması eklenirken adres ve kullanıcı hazır gelir.
+    const k = yeni ? { ad: "", adres: son?.adres ?? "", sema: "", kullanici: son?.kullanici ?? "" } : duzenlenen
+    const f = el("form", { class: "alanlar", autocomplete: "off" },
+      alan(k, "ad", "Ad", "Ajanın ve testlerin kullanacağı kısa ad.", { required: true, placeholder: "limit" }),
+      alan(k, "sema", "Şema", "", { required: true, placeholder: "LIMITLER" }),
+      alan(k, "adres", "Veritabanı adresi", "tnsnames.ora adı ya da sunucu:1521/servis. Yalnızca test ortamı.", { genis: true, required: true, placeholder: "TESTDB" }),
+      alan(k, "kullanici", "Kullanıcı", "Yalnızca SELECT yetkisi olan bir hesap kullanın.", { required: true }),
+      el("label", {}, "Parola", el("input", { type: "password", name: "parola", autocomplete: "new-password", placeholder: k.parola || son ? "Kayıtlı; değiştirmek için yazın" : "" })),
+      el("div", { class: "dugmeler genis" }, el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => ayarAc("veri") }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, "Kaydet")))
+    f.addEventListener("submit", dene(async (e) => {
+      e.preventDefault()
+      const deger = { ...Object.fromEntries(new FormData(f)), ...(yeni ? {} : { eski: k.ad }) }
+      let c = await api("PUT", "/api/kurum/veritabani-kaynak", deger)
+      if (c.uretim) {
+        if (!(await onay(`${c.uretim} Test veritabanı olduğundan emin misiniz?`, "Evet, test veritabanı"))) return
+        c = await api("PUT", "/api/kurum/veritabani-kaynak", { ...deger, eminim: true })
+      }
+      await yenile("Kaydedildi. Bağlantıyı deneyin.")
+    }))
+    return f
+  }
+  const genel = el("form", { class: "alanlar tek", autocomplete: "off" },
+    alan(v, "tns", "tnsnames.ora", "Adresi TNS adıyla yazıyorsanız gerekir.", { placeholder: "C:\\oracle\\network\\admin\\tnsnames.ora" }),
+    alan(v, "surucu", "JDBC sürücüsü (ojdbc jar)", v.surucu ? "" : v.bulunan.surucu ? `Boş bırakılırsa: ${v.bulunan.surucu}` : "Maven deponuzda bulunamadı; dosyanın yolunu yazın."),
+    alan(v, "java", "Java 17+ klasörü", v.java ? "" : v.bulunan.java ? `Boş bırakılırsa: ${v.bulunan.java}` : "Bu bilgisayarda bulunamadı; JDK klasörünün yolunu yazın."),
+    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { type: "submit" }, "Kaydet")))
+  genel.addEventListener("submit", dene(async (e) => {
+    e.preventDefault()
+    await api("PUT", "/api/kurum/veritabani", Object.fromEntries(new FormData(genel)))
+    await ayarAc("veri")
+    bildir("Kaydedildi.")
+  }))
+  return [
+    baslik("Test veritabanları", "Ajan tabloları arar, yapısını ve satırlarını okur; hiçbir şeyi değiştiremez. Okunan satırlar, içlerinde müşteri verisi varsa o da, kurumunuzun modeline ve bu bilgisayardaki sohbet kaydına gider."),
+    v.kaynaklar.map(satir),
+    duzenlenen ? form() : el("button", { class: v.kaynaklar.length ? "" : "ana", onclick: () => ciz("yeni") }, "Veritabanı ekle"),
+    el("details", { open: !v.bulunan.surucu || !v.bulunan.java }, el("summary", {}, "Bağlantı dosyaları"), genel),
+  ].flat()
+}
+
 // ---- kurallar ve hafıza ----
 async function kurallar() {
   const bolum = async (ad, etiket, not) => {
@@ -469,6 +549,24 @@ async function kayitlar() {
           k.entries.map((e) => el("tr", {}, el("td", {}, new Date(e.zaman).toLocaleTimeString("tr")), el("td", {}, [e.tur, e.durum].filter(Boolean).join(" · ")), el("td", {}, e.arac ?? ""), el("td", {}, yaz(ozet(e)).slice(0, 160)))))
       : el("p", {}, "Henüz kayıt yok."),
     el("small", {}, k.file),
+  ].flat()
+}
+
+// ---- kullanım özeti ----
+let donem = 30
+async function kullanim() {
+  const r = await api("GET", `/api/kurum/kullanim?gun=${donem}`)
+  const cerceve = el("iframe", { class: "rapor uzun", title: "Kullanım özeti", srcdoc: r.html })
+  cerceve.setAttribute("sandbox", "allow-same-origin allow-modals")
+  return [
+    baslik("Kullanım özeti", "Kaç iş yapıldığı ve ne kadar sürdüğü. Yalnızca bu bilgisayardaki ölçülmüş değerler; hiçbir yere gönderilmez."),
+    el("div", { class: "dugmeler secimler" },
+      el("select", { "aria-label": "Dönem", onchange: (e) => { donem = Number(e.target.value); ayarAc("kullanim") } }, [[7, "Son 7 gün"], [30, "Son 30 gün"], [90, "Son 90 gün"]].map(([v, t]) => el("option", { value: String(v), selected: v === donem }, t))),
+      el("span", { class: "bosluk" }),
+      el("button", { onclick: dene(async () => { await navigator.clipboard.writeText(r.metin); bildir("Özet kopyalandı.") }) }, "Özeti kopyala"),
+      d.durum.eklenti ? null : el("button", { onclick: () => cerceve.contentWindow.print() }, "Yazdır ya da PDF"),
+      el("button", { onclick: dene(async () => bildir(`Kaydedildi: ${(await api("POST", "/api/kurum/kullanim", { gun: donem })).dosya}`)) }, "Dosyaya kaydet")),
+    cerceve,
   ].flat()
 }
 

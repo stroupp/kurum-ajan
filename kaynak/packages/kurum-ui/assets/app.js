@@ -1,27 +1,67 @@
-import { $, api, bildir, d, dene, el, giris, girisVar, konum, markdown, metinSor, onay, seciliModel } from "./ortak.js"
+import { $, api, bildir, d, dene, doldur, el, giris, girisVar, konum, markdown, metinSor, onay, seciliModel } from "./ortak.js"
 import { ayarAc, bagla, durumYukle } from "./ayar.js"
 import { otomasyonAc, otomasyonKur } from "./otomasyon.js"
-import { ac, cikabilir, hepsiniKaydet, kirliler, kur, panelAc, projeDegisti } from "./ide.js"
+import { ac, cikabilir, hepsiniKaydet, kirliler, kur, panelAc, projeDegisti, yenile } from "./ide.js"
 import { javaBirak, javaKur } from "./java.js"
 import { terminalBirak, terminalHatirla, terminalKur } from "./terminal.js"
 import { coz, komutlariYukle, menuGuncelle, menuTusu } from "./girdi.js"
+import { aktarAc, aktarKur } from "./aktar.js"
+import { haberKur, haberOlay, haberSorusu } from "./haber.js"
 
 // ---- araç kartları ----
 const ARAC = {
   read: "Dosya okuma", edit: "Dosya düzenleme", write: "Dosya yazma", patch: "Yama", shell: "Komut",
-  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza", gorsel_incele: "Görsel inceleme",
+  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", veritabani: "Veritabanı", test_kiti: "Test kiti", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza", gorsel_incele: "Görsel inceleme",
 }
 const EYLEM = {
   edit: "Dosya değiştirmek istiyor", shell: "Komut çalıştırmak istiyor", read: "Dosya okumak istiyor",
   external_directory: "Proje dışındaki bir klasöre erişmek istiyor", subagent: "Alt ajan başlatmak istiyor",
   browser: "Edge'de bu adreste çalışmak istiyor", browser_critical: "Edge'de geri alınması zor olabilecek bir işlem yapmak istiyor",
   desktop: "Bu uygulamayı kullanmak istiyor", desktop_critical: "Uygulamada geri alınması zor olabilecek bir işlem yapmak istiyor",
-  remember: "Hafızaya not eklemek istiyor", skill: "Beceri yüklemek istiyor",
+  mcp: "Bağlı bir sistemde (MCP) işlem yapmak istiyor", veritabani: "Bu test veritabanından okumak istiyor", remember: "Hafızaya not eklemek istiyor", skill: "Beceri yüklemek istiyor",
 }
 const DURUM = { streaming: "hazırlanıyor", running: "çalışıyor", completed: "bitti", error: "hata" }
 const ozet = (g = {}) => String((typeof g.action === "string" && `${g.action} ${g.url ?? g.window ?? g.text ?? g.key ?? g.ref ?? ""}`) || (g.todos && `${g.todos.filter((t) => t.status === "completed").length}/${g.todos.length} tamamlandı`) || (g.note ?? g.command ?? g.path ?? g.filePath ?? g.file ?? g.pattern ?? g.description ?? g.prompt ?? g.name ?? ""))
 const satirTuru = (s) => (s[0] === "+" && !s.startsWith("+++") ? "ekle" : s[0] === "-" && !s.startsWith("---") ? "sil" : "")
 const fark = (yama) => el("pre", { class: "fark" }, yama.split("\n").map((s) => el("span", { class: satirTuru(s) }, s)))
+/** Geri alınmış parçalar ve ajana bir sonraki mesajda söylenecekler. */
+const geriAlinan = new Set()
+const geriNotu = new Map()
+/**
+ * Bir dosyadaki değişikliği parçalara ayırarak gösterir; her parça tek başına geri alınabilir. `bitince` verilirse liste
+ * sunucudan yeniden okunur, verilmezse geri alınan parça yerinde durur ve yeniden uygulanabilir.
+ */
+function parcaliFark(f, anahtar, bitince) {
+  if (!f.patch) return el("p", { class: "aciklama" }, "Bu dosyanın içeriği gösterilemiyor.")
+  const parcalar = f.kilitli ? [] : f.patch.split(/^(?=@@ )/m).slice(1)
+  if (!parcalar.length) return fark(f.patch)
+  const uygula = (yama, kimlikler, geri, yer) => dene(async (e) => {
+    const dugme = e.currentTarget
+    dugme.disabled = true
+    try {
+      await api("POST", "/api/kurum/parca", { klasor: d.klasor, dosya: f.file, yama, durum: f.status ?? "modified", yon: geri ? "geri" : "ileri" })
+    } finally {
+      dugme.disabled = false
+    }
+    // Liste sunucudan yeniden okunuyorsa geri alınan parça zaten düşer; sırası değişen ötekiler işaretlenmemeli.
+    if (!bitince) for (const k of kimlikler) geri ? geriAlinan.add(k) : geriAlinan.delete(k)
+    if (d.secili) geriNotu.set(d.secili, new Map(geriNotu.get(d.secili)).set(`${f.file}, ${yer}`, geri))
+    bildir(geri ? (f.status === "added" ? "Dosya veri\\cop klasörüne taşındı." : "Geri alındı. Ajana bir sonraki mesajınızda söylenecek.") : "Yeniden uygulandı.")
+    await yenile()
+    if (bitince) await bitince()
+    else ciz()
+  })
+  const kimlik = (i) => `${anahtar}:${f.file}:${i}`
+  return el("div", { class: "parcalar" }, parcalar.map((p, i) => {
+    const [ust, ...satirlar] = p.replace(/\n$/, "").split("\n")
+    const bas = Number(/\+(\d+)/.exec(ust)?.[1] ?? 1) + Math.max(0, satirlar.findIndex((s) => s[0] !== " "))
+    const alindi = !bitince && geriAlinan.has(kimlik(i))
+    return el("div", { class: alindi ? "parca alindi" : "parca" },
+      el("header", {}, el("small", {}, f.status === "added" ? "Yeni dosya" : f.status === "deleted" ? "Silinen dosya" : `${bas}. satır`),
+        el("button", { onclick: uygula(p, [kimlik(i)], !alindi, `${bas}. satır çevresi`) }, alindi ? "Yeniden uygula" : f.status === "added" ? "Dosyayı kaldır" : f.status === "deleted" ? "Dosyayı geri getir" : "Bu parçayı geri al")),
+      fark(satirlar.join("\n")))
+  }), parcalar.length > 1 && bitince ? el("button", { onclick: uygula(f.patch, [], true, "bütün değişiklikler") }, "Dosyadaki hepsini geri al") : null)
+}
 const acKapa = (anahtar) => ({
   open: d.acik.has(anahtar),
   ontoggle: (e) => (e.target.open ? d.acik.add(anahtar) : d.acik.delete(anahtar)),
@@ -65,8 +105,10 @@ function aracKarti(p, anahtar) {
         ac(girdi.path ?? girdi.filePath, girdi.newString ? { metin: String(girdi.newString) } : girdi.offset ? { satir: girdi.offset } : undefined)
       } }, "Aç") : null,
       el("i", {}, DURUM[s.status])))
-  const icerik = girdiGorunumu(p.name, girdi)
-  if (icerik) kutu.append(icerik)
+  // Değişiklik uygulandıysa istenen metin değil, dosyada gerçekten değişen satırlar gösterilir.
+  const degisen = s.status === "completed" && ["edit", "write", "patch"].includes(p.name) ? (s.metadata?.files ?? []).filter((f) => f.patch) : []
+  const icerik = degisen.length ? degisen.map((f) => el("div", {}, degisen.length > 1 ? el("p", { class: "dosyaAdi" }, f.file) : null, parcaliFark(f, anahtar))) : [girdiGorunumu(p.name, girdi)].filter(Boolean)
+  kutu.append(...icerik)
   if (s.error) kutu.append(el("pre", {}, s.error.message ?? JSON.stringify(s.error)))
   if (metin) kutu.append(el("pre", {}, metin.length > 20000 ? metin.slice(0, 20000) + "\n… (kısaltıldı)" : metin))
   return s.metadata?.ekran ? el("div", {}, kutu, ekranGoruntusu(s.metadata.ekran)) : kutu
@@ -300,6 +342,7 @@ let ozetSayaci
 function olay({ type = "", data }) {
   data ??= {}
   dispatchEvent(new CustomEvent("kurum-olay", { detail: { type, data } }))
+  haberOlay(type, data)
   // Klasör ilk açıldığında ajanlar sonradan yüklenir.
   if (type === "agent.updated" || type === "config.updated" || type === "server.connected") {
     clearTimeout(ajanSayaci)
@@ -422,6 +465,7 @@ function sohbetIskelet() {
     el("div", { class: "ust" }, el("h1", { title: "Adını değiştirmek için çift tıklayın", ondblclick: dene(adDegistir) }),
       el("button", { id: "kabukDugme", onclick: dene(kabuklarAc) }),
       el("button", { id: "farkDugme", onclick: dene(farkAc) }, "Değişiklikler"),
+      el("button", { id: "aktarDugme", onclick: aktarAc }, "Dışa aktar"),
       el("button", { id: "silDugme", class: "tehlike", onclick: dene(oturumSil) }, "Sil")),
     el("div", { class: "akis" }, el("div", { class: "ic", id: "akis" })),
     el("div", { class: "alt" }, el("div", { id: "ustbilgi" }), el("div", { class: "yazma",
@@ -456,7 +500,7 @@ function sohbetCiz() {
   const oturum = d.oturumlar.find((o) => o.id === d.secili)
   const calisiyor = d.calisan.has(d.secili)
   $(".ust h1").textContent = (d.secili && oturum?.title) || "Yeni sohbet"
-  $("#farkDugme").hidden = $("#silDugme").hidden = !d.secili
+  $("#farkDugme").hidden = $("#aktarDugme").hidden = $("#silDugme").hidden = !d.secili
   const secenek = (kutu, liste, deger) => {
     const imza = JSON.stringify([liste, deger])
     if (kutu.dataset.imza === imza) return
@@ -481,7 +525,7 @@ function sohbetCiz() {
   // Alt ajanların izin istekleri de üst sohbette gösterilir.
   const izinler = d.izinler.filter((p) => p.sessionID === d.secili || (d.secili && !d.oturumlar.some((o) => o.id === p.sessionID)))
   const formlar = d.formlar.filter((f) => f.sessionID === d.secili)
-  const imza = JSON.stringify([d.secili, d.mesajlar, d.sirada, oturum?.revert?.messageID, izinler, formlar, calisiyor, d.hata, !!m, d.klasor])
+  const imza = JSON.stringify([d.secili, d.mesajlar, d.sirada, oturum?.revert?.messageID, izinler, formlar, calisiyor, d.hata, !!m, d.klasor, geriAlinan.size])
   if (imza === sonIcerik) return
   sonIcerik = imza
   const kaydir = $(".akis")
@@ -510,17 +554,30 @@ function sohbetCiz() {
   if (altta) altaIn()
 }
 
-/** Mesaj kutusunun üstü: yapılacaklar, geri alma ve yarım kalan iş. */
+/** Projenin kendi eklentisi, MCP'si ve izinleri çalıştırılmaz; ekip nedenini bilsin diye bir kez söylenir. */
+let yokSayilan = []
+const uyariAnahtari = () => `kurum-proje-ayari:${d.klasor}`
+async function projeAyari() {
+  yokSayilan = d.klasor ? await api("GET", `/api/kurum/proje-ayari?klasor=${encodeURIComponent(d.klasor)}`).then((c) => c.yoksayilan, () => []) : []
+  if (localStorage.getItem(uyariAnahtari()) === yokSayilan.join()) yokSayilan = []
+  ciz()
+}
+
+/** Mesaj kutusunun üstü: proje uyarısı, yapılacaklar, geri alma ve yarım kalan iş. */
 let sonBilgi = ""
 function ustBilgi(oturum, calisiyor) {
   const sonIs = d.secili ? d.mesajlar.flatMap((m) => m.content ?? []).filter((p) => p.type === "tool" && p.name === "todowrite").at(-1)?.state.input?.todos : undefined
   const acikIs = sonIs?.some((t) => t.status === "pending" || t.status === "in_progress") ? sonIs : undefined
   const son = d.mesajlar.at(-1)
   const yarim = d.secili && !calisiyor && !oturum?.revert && (oturum?.outcome === "interrupted" || oturum?.outcome === "failed" || son?.error)
-  const imza = JSON.stringify([acikIs, oturum?.revert, yarim, d.secili])
+  const haber = haberSorusu()
+  const imza = JSON.stringify([acikIs, oturum?.revert, yarim, d.secili, yokSayilan, Boolean(haber)])
   if (imza === sonBilgi && $("#ustbilgi").childNodes.length) return
   sonBilgi = imza
   $("#ustbilgi").replaceChildren(...[
+    haber,
+    yokSayilan.length > 0 && el("div", { class: "serit" }, el("span", {}, `Güvenlik için bu projenin kendi ayarları kullanılmıyor: ${yokSayilan.join(", ")}. Gerekenleri Ayarlar'dan siz ekleyin.`),
+      el("button", { onclick: () => { localStorage.setItem(uyariAnahtari(), yokSayilan.join()); yokSayilan = []; ciz() } }, "Tamam")),
     acikIs && el("details", { class: "isler-kutu", ...acKapa("isler") }, el("summary", {}, `Yapılacaklar ${acikIs.filter((t) => t.status === "completed").length}/${acikIs.length} · ${acikIs.find((t) => t.status === "in_progress")?.content ?? ""}`), yapilacaklar(acikIs)),
     oturum?.revert && el("div", { class: "serit" }, `Konuşma geri alındı${oturum.revert.files?.length ? `, ${oturum.revert.files.length} dosya eski haline döndü` : ""}. Yeni mesaj gönderince kalıcı olur.`,
       el("button", { onclick: dene(async () => { await api("DELETE", `/api/session/${d.secili}/revert`); await oturumlariYukle(); await mesajlariYukle(); ciz() }) }, "Geri almaktan vazgeç")),
@@ -602,6 +659,9 @@ const gonder = dene(async () => {
     for (const veri of d.ekler) adlar.push((await api("POST", "/api/kurum/ek", { veri })).ad)
     metin = [metin || "Bu görseli incele.", ...adlar.map((a) => `[Görsel: ${a}]`)].join("\n")
   }
+  const alinan = [...(geriNotu.get(d.secili) ?? [])].filter(([, geri]) => geri).map(([yer]) => `- ${yer}`)
+  const notlu = alinan.length > 0 && !metin.startsWith("/")
+  if (notlu) metin += `\n\n(Şu değişikliklerinizi elle geri aldım; ben istemeden yeniden yapmayın, dosyaların güncel halini okuyun:\n${alinan.join("\n")})`
   const istek = coz(metin)
   if (istek.komut === "ozetle") {
     d.taslak = ""
@@ -620,6 +680,7 @@ const gonder = dene(async () => {
   }
   if (istek.komut) await api("POST", `/api/session/${d.secili}/command`, { name: istek.komut, text: istek.text, files: istek.files })
   else await api("POST", `/api/session/${d.secili}/prompt`, { text: istek.text, files: istek.files })
+  if (notlu) geriNotu.delete(d.secili)
   d.taslak = ""
   d.ekler = []
   ekleriCiz()
@@ -641,13 +702,20 @@ async function oturumSil() {
   yeniSohbet()
 }
 async function farkAc() {
-  const cevap = await api("GET", `/api/session/${d.secili}/diff`)
   const kutu = $("#klasor")
-  const dosyalar = cevap.data.map((f) => el("details", { class: "arac" },
-    el("summary", {}, el("b", {}, f.file), el("span", {}), el("i", {}, `+${f.additions} −${f.deletions}`)), fark(f.patch)))
-  kutu.replaceChildren(el("h2", {}, "Bu sohbetteki değişiklikler"),
-    ...(dosyalar.length ? dosyalar : [el("p", {}, "Değişen dosya yok. Değişiklik takibi yalnızca Git deposu olan projelerde çalışır.")]),
-    el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
+  const goster = async () => {
+    const acik = new Set([...kutu.querySelectorAll("details[open] b")].map((b) => b.textContent))
+    const liste = await api("GET", `/api/kurum/degisiklikler?klasor=${encodeURIComponent(d.klasor)}&oturum=${d.secili}`)
+    const dosyalar = liste.map((f) => el("details", { class: "arac", open: acik.has(f.file) || liste.length === 1 },
+      el("summary", {}, el("b", {}, f.file), el("span", {}), el("i", {}, `+${f.additions} −${f.deletions}`)), parcaliFark(f, "sohbet", goster)))
+    doldur(kutu, el("h2", {}, "Bu sohbetteki değişiklikler"),
+      dosyalar.length ? el("p", { class: "aciklama" }, "Sohbetin başından bugünkü dosyaya kadar olan fark; aynı dosyada sizin yaptığınız düzenlemeler de görünür.") : null,
+      el("div", { class: "kaydir" }, dosyalar.length ? dosyalar : el("p", {}, "Değişen dosya yok. Değişiklik takibi yalnızca Git deposu olan projelerde çalışır.")),
+      el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Kapat")))
+  }
+  await goster()
+  kutu.classList.add("genisPencere")
+  kutu.addEventListener("close", () => kutu.classList.remove("genisPencere"), { once: true })
   kutu.showModal()
 }
 /** Proje klasörünü değiştirir. `yerinde`: açık sayfa (örneğin test otomasyonu) kalsın. */
@@ -670,6 +738,7 @@ async function klasorSec(yol, yerinde = false) {
     ciz()
   } else yeniSohbet()
   if (farkli) await projeDegisti()
+  await projeAyari()
   return true
 }
 const klasorAc = dene(async (yol = d.klasor) => {
@@ -698,6 +767,18 @@ const klasorAc = dene(async (yol = d.klasor) => {
   if (!kutu.open) kutu.showModal()
 })
 
+const haberdenAc = dene(async (hedef) => {
+  if (!hedef.startsWith("otomasyon:")) {
+    // Alt ajanın isteği, onu başlatan sohbette görünür.
+    if (d.oturumlar.some((o) => o.id === hedef)) await oturumAc(hedef)
+    else if (d.sayfa !== "sohbet") sohbeteDon()
+    return
+  }
+  const klasor = hedef.slice(10)
+  if ((await api("GET", `/api/kurum/otomasyon?klasor=${encodeURIComponent(d.klasor)}`)).ayar.test !== klasor) await klasorSec(klasor)
+  if (d.klasor === klasor || d.sayfa !== "otomasyon") await otomasyonAc()
+})
+
 // ---- başlangıç ----
 function oturumYok() {
   document.body.replaceChildren(el("div", { class: "bos", style: "grid-column:1/-1" },
@@ -712,6 +793,7 @@ async function baslat() {
   otomasyonKur({
     donus: sohbeteDon, oturumAc, klasorSec, farkGorunumu: fark,
   })
+  aktarKur({ aracAdi: (ad) => ARAC[ad] ?? ad, ozet })
   kur()
   terminalKur()
   javaKur()
@@ -729,6 +811,7 @@ async function baslat() {
     return oturumYok()
   }
   document.title = $(".marka strong").textContent = d.durum.ad
+  haberKur({ ac: haberdenAc, ciz })
   $("#terminalDugme").hidden = d.durum.terminal === false
   // Bağlantı noktası değişse de son klasör ve sohbet sunucuda durur.
   d.klasor ||= d.durum.ayar.son.klasor ?? ""
@@ -745,6 +828,7 @@ async function baslat() {
   olaylariDinle()
   if (!d.klasor) panelAc("sohbetler")
   await projeDegisti()
+  await projeAyari()
   await terminalHatirla()
 }
 baslat()

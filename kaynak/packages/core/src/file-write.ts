@@ -20,6 +20,8 @@ export interface WriteInput {
 export interface Written extends FileMutation.TextWriteResult {
   /** The file text after a formatter ran on it. */
   readonly formatted?: string
+  /** Kurum Ajan: dosyada gerçekten değişen satırlar; arayüz bunları parça parça geri alabilir. */
+  readonly diff?: FileDiff.Info
 }
 
 export interface Interface {
@@ -92,12 +94,11 @@ const layer = Layer.effect(
       const resolved = yield* target(input.path, context)
       return yield* Effect.gen(function* () {
         const current = yield* FileMutation.readOptionalText(resolved.environment.files, resolved.absolute)
-        yield* authorize(
-          resolved,
-          context,
-          fileDiff(resolved.resource, current?.text ?? "", Bom.split(input.content).text, current ? "modified" : "added"),
-        )
-        return yield* commit(resolved, input.content)
+        const compare = (text: string) => fileDiff(resolved.resource, current?.text ?? "", text, current ? "modified" : "added")
+        const preview = compare(Bom.split(input.content).text)
+        yield* authorize(resolved, context, preview)
+        const written: Written = yield* commit(resolved, input.content)
+        return { ...written, diff: written.formatted === undefined ? preview : compare(written.formatted) }
       }).pipe(fileMutation.withLock([resolved]))
     })
 

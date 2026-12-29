@@ -110,6 +110,7 @@ export interface GrepInput {
   readonly pattern: string
   readonly file?: string
   readonly include?: string
+  readonly exclude?: readonly string[]
   readonly literal?: boolean
   readonly caseSensitive?: boolean
   readonly limit: number
@@ -275,6 +276,7 @@ const layer = Layer.effect(
             ...(input.literal ? ["--fixed-strings"] : []),
             ...(input.caseSensitive === false ? ["--ignore-case"] : []),
             ...(input.include ? [`--glob=${input.include}`] : []),
+            ...(input.exclude ?? []).map((pattern) => `--glob=!${pattern}`),
             "--glob=!**/.git/**",
             "--",
             input.pattern,

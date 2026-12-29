@@ -59,15 +59,17 @@ async function kaynak(p: Kit.Proje) {
     alt = (await git(folder, ["rev-parse", "--show-prefix"])).trim().replace(/\/$/, "")
   }
   if (!url || url.startsWith("-")) throw new Error("UI projesinin klasörünü ya da Bitbucket adresini yazın.")
-  if (!klasorMu(url)) {
-    const parsed = URL.parse(url)
-    if (parsed?.password) throw new Error("Depo adresinde parola olmasın; Git kendi kayıtlı girişinizi kullanır.")
-    const host = parsed && /^(https?|ssh):$/.test(parsed.protocol) ? parsed.hostname : /^(?:[\w.-]+@)?([\w.-]+):(?!\/\/)/.exec(url)?.[1]
-    if (!host) throw new Error("Depo adresi https://, ssh:// ya da git@sunucu: ile başlamalı.")
-    // Kaynak kodu dış ağdaki bir sunucuya gönderilmez.
-    await Egress.resolveAllowed(host)
-  }
+  if (!klasorMu(url)) await adresDenetle(url)
   return { url, alt }
+}
+
+/** Kaynak kodu yalnızca iç ağdaki bir depodan alınır ve oraya gönderilir. */
+export async function adresDenetle(url: string) {
+  const parsed = URL.parse(url)
+  if (parsed?.password) throw new Error("Depo adresinde parola olmasın; Git kendi kayıtlı girişinizi kullanır.")
+  const host = parsed && /^(https?|ssh):$/.test(parsed.protocol) ? parsed.hostname : /^(?:[\w.-]+@)?([\w.-]+):(?!\/\/)/.exec(url)?.[1]
+  if (!host) throw new Error("Depo adresi https://, ssh:// ya da git@sunucu: ile başlamalı.")
+  await Egress.resolveAllowed(host)
 }
 
 const uzakDal = (p: Kit.Proje) => `refs/remotes/origin/${p.ortam.dal}`

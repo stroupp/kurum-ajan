@@ -8,6 +8,7 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Global } from "@opencode/util/global"
 import { SessionContextUsage } from "@opencode/core/session/context-usage"
 import { SessionStats } from "@opencode/core/session/stats"
+import { Kullanim } from "@opencode/core/kurum/kullanim"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
 import { InstructionEntry } from "@opencode/core/session/instruction-entry"
@@ -131,17 +132,15 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
             try: () => new Intl.DateTimeFormat("en-US", { timeZone: timezone }),
             catch: () => new InvalidRequestError({ message: `Invalid time zone: ${timezone}` }),
           })
-          return {
-            data: yield* SessionStats.get({
-              from: ctx.query.from,
-              to: ctx.query.to,
-              projectID: ctx.query.project,
-              timezone,
-              tools: ctx.query.tools,
-            }).pipe(
-              Effect.mapError(() => new InvalidRequestError({ message: "Stats range must end after it starts" })),
-            ),
-          }
+          const stats = yield* SessionStats.get({
+            from: ctx.query.from,
+            to: ctx.query.to,
+            projectID: ctx.query.project,
+            timezone,
+            tools: ctx.query.tools,
+          }).pipe(Effect.mapError(() => new InvalidRequestError({ message: "Stats range must end after it starts" })))
+          if (ctx.query.tools !== "detail") return { data: stats }
+          return { data: { ...stats, kurum: yield* Kullanim.oku(ctx.query.from ?? 0, ctx.query.to ?? Date.now()) } }
         }),
       )
       .handle(

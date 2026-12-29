@@ -4,8 +4,8 @@
 //
 //   node tools/sayfalar.mjs --ui <ui project root> [--json]
 //
-// Reads: <Route path element|component>, nested routes, route objects ({ path, element|component|lazy,
-// children }), maps ('/x': () => import('./x')). Without any route it falls back to the page folders
+// Reads: <Route path element|component>, nested routes (also when they are in other files), route objects
+// ({ path, element|component|lazy, children }), maps ('/x': () => import('./x')), router basename. Without any route it falls back to the page folders
 // (src/pages, src/views, src/screens, src/mfe ...). It works by patterns, so a page can be missed or
 // listed wrongly; the list is meant to be reviewed. Result: target/flow/sayfalar.json. Changes nothing.
 import { spawnSync } from 'node:child_process';
@@ -143,44 +143,62 @@ function target(file, expression) {
   return undefined;
 }
 
-/** A route path written as text or as a constant (ROUTES.LIMITS). */
-function pathText(file, raw) {
+/** `${path}` and `${match.url}`: React Router 5's own way to say "the address this component was opened at". */
+const PARENT = /^(?:props\.)?(?:\w+\.)?(?:path|url|pathname|pathnameBase)$/;
+
+/**
+ * A route path written as text or as a constant (ROUTES.LIMITS, `${ROUTES.LIMITS}/detail`). A path that starts from the
+ * address of the parent begins with "./".
+ */
+function pathText(file, raw, depth = 0) {
   const text = raw.trim();
+  if (PARENT.test(text)) return './';
   const literal = /^(['"`])([\s\S]*)\1$/.exec(text);
-  if (literal) return literal[2].replace(/\$\{[^}]*\}/g, ':deger');
+  if (literal) return literal[1] === '`' ? templateText(file, literal[2], depth) : literal[2];
   const key = /(\w+)$/.exec(text)?.[1];
   const holder = /^(\w+)/.exec(text)?.[1];
-  if (!key || !/^[\w.]+$/.test(text)) return undefined;
+  if (!key || !/^[\w.]+$/.test(text) || depth > 3) return undefined;
   const origin = originOf(file, holder);
   const places = [file, origin && follow(resolveSpecifier(path.dirname(file), origin.specifier, aliases).file, origin.name)].filter(Boolean);
   for (const place of places) {
-    const value = new RegExp(`\\b${key}\\b['"]?\\s*[:=]\\s*(['"\`])([^'"\`]*)\\1`).exec(read(place))?.[2];
-    if (value !== undefined) return value.replace(/\$\{[^}]*\}/g, ':deger');
+    const value = new RegExp(`\\b${key}\\b['"]?\\s*[:=]\\s*(['"\`])([^'"\`]*)\\1`).exec(read(place));
+    if (value) return value[1] === '`' ? templateText(place, value[2], depth + 1) : value[2];
   }
   return undefined;
 }
 
-const join = (parent, child) => (child.startsWith('/') ? child : `${parent.replace(/\/\*?$/, '')}/${child}`).replace(/\/\*$/, '').replace(/\/{2,}/g, '/') || '/';
+function templateText(file, text, depth) {
+  const parent = /^\$\{([^}]*)\}/.exec(text)?.[1];
+  if (parent !== undefined && PARENT.test(parent.trim())) return `./${templateText(file, text.slice(parent.length + 3), depth).replace(/^\//, '')}`;
+  return text.replace(/\$\{([^}]*)\}/g, (_, inner) => pathText(file, inner, depth + 1)?.replace(/^\.\//, '') ?? ':deger');
+}
+
+/** Paths inside one file; '' is the address the file itself is opened at. */
+const join = (parent, child) => (child.startsWith('/') ? child : `${parent.replace(/\/\*?$/, '')}/${child.replace(/^\.\//, '')}`).replace(/\/\*$/, '').replace(/\/{2,}/g, '/').replace(/\/$/, '');
 
 // ---------- routes ----------
 
-const found = new Map(); // file -> { rota, dosya }
-function add(route, file, source) {
-  if (!file || route === undefined || /\*/.test(route) || /(^|\/)(404|not-?found|error|403|401)$/i.test(route)) return;
-  const rota = route.startsWith('/') ? route : `/${route}`;
-  const old = found.get(file);
-  if (!old) found.set(file, { rota, dosya: file, kaynak: source, diger: [] });
-  // The same file under two addresses is one page; the shortest address without a parameter is kept.
-  else if (old.rota !== rota) {
-    const better = Number(/:/.test(old.rota)) - Number(/:/.test(rota)) || old.rota.length - rota.length;
-    if (better > 0) { old.diger.push(old.rota); old.rota = rota; } else old.diger.push(rota);
-  }
+// Routes are often spread over files: <Route path="/limits/*" element={<Limits/>}/> in one, the pages of Limits in
+// another; or { path: '/limits', children: limitRoutes }. So routes are first collected with the group (file and list)
+// they stand in, then every group gets the address it is mounted at.
+const routes = []; // { group, path, absolute, target }
+const mounts = []; // { child, parent, path }
+const groupKey = (file, name = '') => `${file}#${name}`;
+const fileOfGroup = key => key.slice(0, key.lastIndexOf('#'));
+/** React Router 5 (<Switch>) writes nested addresses in full; 6 counts them from the parent route. */
+const fullPaths = file => !/<Routes\b|\buseRoutes\s*\(|\bcreate\w*Router\s*\(|\bRouterProvider\b/.test(read(file));
+
+function record(file, group, local, absolute, page) {
+  if (/\*/.test(local) || /(^|\/)(404|not-?found|error|403|401)$/i.test(local)) return;
+  const file2 = target(file, page);
+  if (file2) routes.push({ group, path: local, absolute, target: file2 });
 }
 
 /** <Route path="..." element={...}> trees. */
 function jsxRoutes(file) {
   const source = read(file);
   const stack = [];
+  const full = fullPaths(file);
   const pattern = /<(\/?)(\w*Route)\b/g;
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     if (match[1]) { stack.pop(); continue; }
@@ -204,60 +222,145 @@ function jsxRoutes(file) {
     }
     const parent = stack.at(-1) ?? '';
     const own = attributes.path === undefined ? undefined : pathText(file, attributes.path);
-    const full = own === undefined ? parent : join(parent, own);
+    const local = own === undefined ? parent : own === '*' ? '*' : join(parent, own);
     const nested = selfClosing ? '' : source.slice(i, source.indexOf(`</${match[2]}`, i));
     const page = [attributes.element, attributes.component, attributes.Component, attributes.render, attributes.lazy].find(Boolean)
       ?? (nested && !/<\w*Route\b/.test(nested) ? nested : undefined);
     // A route with nested routes is the frame around them, not a page.
-    if (page && (own !== undefined || attributes.index) && !(nested && /<\w*Route\b/.test(nested))) add(full || '/', target(file, page), file);
-    if (!selfClosing) stack.push(full);
+    if (page && (own !== undefined || attributes.index) && !(nested && /<\w*Route\b/.test(nested))) record(file, groupKey(file), local, full && Boolean(own?.startsWith('/')), page);
+    if (!selfClosing) stack.push(local);
     pattern.lastIndex = i;
   }
+}
+
+/** The list a position of a file stands in: `limitRoutes` for `export const limitRoutes = [ ... ]`. */
+function listsOf(source) {
+  return [...source.matchAll(/\b(?:const|let|var)\s+(\w+)\b[^=;\n]{0,200}=\s*(?:\w+(?:<[^>()]*>)?\(\s*)?(?=[[{])/g)].map(match => {
+    const start = match.index + match[0].length;
+    return { name: match[1], start, end: closing(source, start) };
+  });
+}
+const listAt = (lists, at) => lists.filter(item => item.start <= at && item.end > at).sort((a, b) => a.start - b.start)[0]?.name ?? '';
+
+/** Where a route list named in this file is written: its own group. */
+function listGroup(file, name) {
+  if (new RegExp(`\\b(?:const|let|var)\\s+${name}\\b`).test(read(file))) return groupKey(file, name);
+  const origin = originOf(file, name);
+  const written = origin && resolveSpecifier(path.dirname(file), origin.specifier, aliases).file;
+  if (!written) return undefined;
+  const place = origin.name === 'default' ? written : follow(written, origin.name);
+  return groupKey(place, origin.name === 'default' ? /export\s+default\s+(\w+)\s*;?/.exec(read(place))?.[1] ?? '' : origin.name);
 }
 
 /** { path: '...', element: <X/>, children: [...] } objects. */
 function objectRoutes(file) {
   const source = read(file);
+  const lists = listsOf(source);
   const nodes = [];
-  for (const match of source.matchAll(/(?<![\w.])path\s*:\s*((['"`])[^'"`]*\2|[A-Za-z_][\w.]*)/g)) {
+  for (const match of source.matchAll(/(?<![\w.])(?:path\s*:\s*((['"`])[^'"`]*\2|[A-Za-z_][\w.]*)|index\s*:\s*true\b)/g)) {
     const start = enclosing(source, match.index);
     if (start < 0) continue;
-    const end = closing(source, start);
-    nodes.push({ start, end, path: pathText(file, match[1]) });
+    nodes.push({ start, end: closing(source, start), path: match[1] === undefined ? '' : pathText(file, match[1]) });
   }
+  const around = (at, end = at + 1) => nodes.filter(other => other.start < at && other.end >= end).sort((a, b) => a.start - b.start);
+  const address = (parents, own = '') => [...parents.map(item => item.path ?? ''), own].filter(Boolean).reduce((base, part) => join(base, part), '');
   for (const node of nodes) {
     if (node.path === undefined) continue;
+    const parents = around(node.start, node.end).filter(other => other !== node);
+    const local = node.path === '*' ? '*' : address(parents, node.path);
     let text = source.slice(node.start + 1, node.end - 1);
     const children = /\b(children|routes|childRoutes)\s*:\s*\[/.exec(text);
-    const nested = children && /\bpath\s*:/.test(text.slice(children.index));
+    const nested = children && /\b(?:path\s*:|index\s*:\s*true|\.\.\.\w)/.test(text.slice(children.index));
     if (children) {
       const open = children.index + children[0].length - 1;
       text = text.slice(0, children.index) + text.slice(closing(text, open));
     }
+    const shared = /\b(?:children|routes|childRoutes)\s*:\s*([A-Za-z_]\w*)\s*(?=[,}\n]|$)/.exec(text)?.[1];
+    if (shared) mounts.push({ child: listGroup(file, shared), parent: groupKey(file, listAt(lists, node.start)), path: local });
     const key = /\b(?:element|component|Component|lazy|loader|page|screen|render|main)\s*:\s*/.exec(text);
-    if (!key || nested) continue;
+    if (!key || nested || shared) continue;
     const value = text.slice(key.index + key[0].length);
     let end = 0;
     for (; end < value.length && value[end] !== ','; end++) if ('({['.includes(value[end])) end = closing(value, end) - 1;
-    const parents = nodes.filter(other => other !== node && other.start < node.start && other.end >= node.end).sort((a, b) => a.start - b.start);
-    const full = [...parents.map(item => item.path ?? ''), node.path].reduce((base, part) => join(base, part), '');
-    add(full, target(file, value.slice(0, end)), file);
+    record(file, groupKey(file, listAt(lists, node.start)), local, false, value.slice(0, end));
   }
-  // { index: true, element: <Home/> } is left out: its address is the parent's, which the frame shows.
+  // [...limitRoutes, ...cardRoutes]
+  for (const match of source.matchAll(/(?<=[[,]\s*)\.\.\.([A-Za-z_]\w*)\s*(?=[,\]])/g)) mounts.push({ child: listGroup(file, match[1]), parent: groupKey(file, listAt(lists, match.index)), path: address(around(match.index)) });
 }
 
 /** { '/limits': () => import('./limits') } and { '/limits': LimitsPage } maps. */
 function mapRoutes(file) {
   const source = read(file);
-  for (const match of source.matchAll(/(['"`])(\/[^'"`\s]*)\1\s*:\s*((?:lazy\(\s*)?\(\s*\)\s*=>\s*import\([^)]*\)|[A-Z]\w*(?=\s*[,}\n]))/g)) add(match[2], target(file, match[3]), file);
+  for (const match of source.matchAll(/(['"`])(\/[^'"`\s]*)\1\s*:\s*((?:lazy\(\s*)?\(\s*\)\s*=>\s*import\([^)]*\)|[A-Z]\w*(?=\s*[,}\n]))/g)) record(file, groupKey(file), join('', match[2]), false, match[3]);
 }
 
 const sources = walk(existsSync(path.join(uiRoot, 'src')) ? path.join(uiRoot, 'src') : uiRoot);
 for (const file of sources) {
   const source = read(file);
   if (/<\w*Route\b/.test(source)) jsxRoutes(file);
-  if (/(?<![\w.])path\s*:/.test(source) && /element|omponent|lazy|import\(/.test(source)) objectRoutes(file);
+  if (/(?<![\w.])(?:path|children)\s*:/.test(source) && /element|omponent|lazy|import\(|\.\.\.\w|children\s*:\s*\w/.test(source)) objectRoutes(file);
   if (/['"`]\/[^'"`\s]*['"`]\s*:/.test(source)) mapRoutes(file);
+}
+
+/** <BrowserRouter basename="/portal"> and createBrowserRouter(routes, { basename: '/portal' }). */
+const bases = sources.flatMap(file => [...read(file).matchAll(/<\w*Router\b[^>]*?\bbasename\s*=\s*(?:\{([^}]*)\}|("[^"]*"|'[^']*'))|\bbasename\s*:\s*((['"`])[^'"`]*\4|[A-Za-z_][\w.]*)/g)].flatMap(match => {
+  const text = pathText(file, match[1] ?? match[2] ?? match[3]);
+  const value = text && !/^\.\/|:deger/.test(text) ? `/${text.replace(/^\/|\/$/g, '')}` : '/';
+  return value === '/' ? [] : [{ file, value, depth: depths(file) }];
+}));
+
+/** How many imports away every file is from this one. */
+function depths(start) {
+  const seen = new Map([[start, 0]]);
+  for (const [file, depth] of seen) {
+    if (depth > 12 || !/\.(jsx?|tsx?|mjs)$/.test(file)) continue;
+    for (const match of read(file).matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"`]([^'"`]+)['"`]/g)) {
+      const next = resolveSpecifier(path.dirname(file), match[1], aliases).file;
+      if (next && !seen.has(next)) seen.set(next, depth + 1);
+    }
+  }
+  return seen;
+}
+function baseOf(file) {
+  const near = bases.filter(item => item.depth.has(file)).sort((a, b) => a.depth.get(file) - b.depth.get(file))[0];
+  return near?.value ?? (new Set(bases.map(item => item.value)).size === 1 ? bases[0].value : '');
+}
+
+/** The routes a component shows itself. When one of them has the component's own address, that one is the page. */
+const inner = new Map();
+function innerRoutes(file) {
+  if (!inner.has(file)) inner.set(file, /<\w*Route\b|\buseRoutes\s*\(/.test(read(file)) ? routes.filter(item => fileOfGroup(item.group) === file) : []);
+  return inner.get(file);
+}
+for (const item of routes) if (item.target !== fileOfGroup(item.group) && innerRoutes(item.target).length) mounts.push({ child: groupKey(item.target), parent: item.group, path: item.path, absolute: item.absolute });
+
+const under = (prefix, item) => (item.absolute || (prefix && (item.path === prefix || item.path.startsWith(`${prefix}/`))) ? item.path : `${prefix}${item.path}`);
+
+/** The addresses a group is opened at: { prefix, base }. */
+function places(group, seen = []) {
+  if (seen.includes(group)) return [];
+  const named = mounts.filter(item => item.child === group);
+  const own = named.length ? named : mounts.filter(item => item.child === groupKey(fileOfGroup(group)));
+  if (!own.length) return [{ prefix: '', base: baseOf(fileOfGroup(group)) }];
+  return own.flatMap(item => places(item.parent, [...seen, group]).map(place => ({ ...place, prefix: under(place.prefix, item) })));
+}
+
+const found = new Map(); // file -> { rota, taban, dosya, diger }
+function add(rota, taban, file) {
+  const old = found.get(file);
+  if (!old) found.set(file, { rota, taban, dosya: file, diger: [] });
+  // The same file under two addresses is one page; the shortest address without a parameter is kept.
+  else if (old.rota !== rota && !old.diger.includes(rota)) {
+    const better = Number(/:/.test(old.rota)) - Number(/:/.test(rota)) || old.rota.length - rota.length;
+    if (better > 0) { old.diger.push(old.rota); old.rota = rota; } else old.diger.push(rota);
+  }
+}
+for (const item of routes) {
+  for (const place of places(item.group)) {
+    const rota = under(place.prefix, item);
+    if (item.target !== fileOfGroup(item.group) && innerRoutes(item.target).some(own => own.path === '' || (own.absolute && own.path === rota))) continue;
+    add(rota || '/', place.base, item.target);
+  }
 }
 
 let method = 'rota';
@@ -272,7 +375,7 @@ if (found.size === 0) {
     const folder = parts.at(-2);
     if (inner === 1 ? /^index$/i.test(base) === false : inner === 2 && (/^index$/i.test(base) || new RegExp(`^${folder}(Page|View|Screen)?$`, 'i').test(base))) {
       const target = follow(file, 'default');
-      if (![...found.keys()].some(other => path.dirname(other) === path.dirname(target) && inner === 2)) add('', target, file);
+      if (![...found.keys()].some(other => path.dirname(other) === path.dirname(target) && inner === 2)) add('', '', target);
     }
   }
   for (const page of found.values()) page.rota = '';
@@ -305,7 +408,7 @@ for (const page of [...found.values()].slice(0, PAGE_LIMIT)) {
   const entry = path.relative(uiRoot, page.dosya).replaceAll('\\', '/');
   const plan = path.join(ensureDir(flowDir), `${name}-plan.json`);
   const audit = spawnSync(process.execPath, [path.join(kitRoot, 'tools', 'audit-testids.mjs'), '--ui', uiRoot, '--entry', entry, '--page', name, '--plan', plan], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
-  const out = { ad: name, modul: module, rota: page.rota, dosya: entry, parametreli: /:/.test(page.rota), diger: page.diger };
+  const out = { ad: name, modul: module, rota: page.rota && `${page.taban}${page.rota === '/' && page.taban ? '' : page.rota}`, dosya: entry, parametreli: /:/.test(page.rota), diger: page.diger.map(rota => `${page.taban}${rota}`) };
   if (audit.status !== 0) {
     pages.push({ ...out, hata: (audit.stderr || audit.stdout || 'denetim çalışmadı').trim().split('\n').at(-1).slice(0, 200) });
     continue;

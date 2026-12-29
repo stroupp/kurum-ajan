@@ -2,7 +2,7 @@
 // yalnızca 127.0.0.1 üzerinde çalışır; arama ve terminal için VS Code'un kendi bileşenleri kullanılır.
 const vscode = require("vscode")
 const { spawn } = require("node:child_process")
-const { randomBytes } = require("node:crypto")
+const { createHash, randomBytes } = require("node:crypto")
 const fs = require("node:fs")
 const net = require("node:net")
 const path = require("node:path")
@@ -94,20 +94,39 @@ async function baslat() {
 }
 
 const kacis = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])
-const sayfa = (govde, cerceve = "'none'") => `<!doctype html><html lang="tr"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${cerceve}">
+/** Arayüz çerçevede çalışır; VS Code'a yalnızca "haber ver" iletisi geçirir, geriye de "şu sohbeti aç" iletisi alır. */
+const kopru = (adres) => `const vs = acquireVsCodeApi(), cerceve = document.querySelector("iframe"), adres = ${JSON.stringify(adres)}
+addEventListener("message", (e) => {
+  if (e.source === cerceve.contentWindow) { if (e.origin === adres && e.data?.kurum === "haber") vs.postMessage(e.data) }
+  else if (e.data?.kurum === "ac") cerceve.contentWindow.postMessage(e.data, adres)
+})`
+const sayfa = (govde, cerceve = "'none'", betik = "") => `<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${cerceve}${betik ? `; script-src 'sha256-${createHash("sha256").update(betik).digest("base64")}'` : ""}">
 <style>html,body{height:100%;margin:0;padding:0}iframe{border:0;width:100%;height:100%;display:block}.m{padding:24px;max-width:720px}pre{white-space:pre-wrap}</style></head>
-<body>${cerceve === "'none'" ? `<div class="m">${govde}</div>` : govde}</body></html>`
+<body>${cerceve === "'none'" ? `<div class="m">${govde}</div>` : govde}${betik ? `<script>${betik}</script>` : ""}</body></html>`
 
 async function goster(panel) {
   sekme = panel
   panel.iconPath = vscode.Uri.joinPath(baglam.extensionUri, "simge.svg")
+  if (sekmeler.has(panel)) return doldur(panel)
+  sekmeler.add(panel)
   panel.onDidDispose(() => { if (sekme === panel) sekme = undefined })
+  // Uzun iş bitince ya da ajan onay beklerken; sekme önünüzdeyse arayüz bunu hiç göndermez.
+  panel.webview.onDidReceiveMessage(async (ileti) => {
+    if (ileti?.kurum !== "haber") return
+    if ((await vscode.window.showInformationMessage(`${String(ileti.baslik).slice(0, 80)}: ${String(ileti.metin).slice(0, 300)}`, "Aç")) !== "Aç") return
+    panel.reveal()
+    await panel.webview.postMessage({ kurum: "ac", hedef: String(ileti.hedef) })
+  })
+  return doldur(panel)
+}
+const sekmeler = new WeakSet()
+async function doldur(panel) {
   panel.webview.html = sayfa("<h2>Kurum Ajan açılıyor…</h2>")
   try {
     const s = await (sunucu ??= baslat())
     const { kod } = await s.istek("POST", "/api/kurum/kod", {})
-    panel.webview.html = sayfa(`<iframe src="${s.adres}/#kod=${kod}" allow="clipboard-read; clipboard-write"></iframe>`, s.adres)
+    panel.webview.html = sayfa(`<iframe src="${s.adres}/#kod=${kod}" allow="clipboard-read; clipboard-write"></iframe>`, s.adres, kopru(s.adres))
   } catch (hata) {
     sunucu = undefined
     gunluk.appendLine(hata.stack ?? String(hata))

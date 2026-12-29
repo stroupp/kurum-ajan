@@ -32,6 +32,10 @@ export interface Values {
   /** Araç çağrılarını `veri/denetim` altına yaz. */
   readonly denetim: boolean
   readonly hafiza: boolean
+  /** Parola ve anahtarlar modele yer tutucuyla gitsin (gizli.ts). */
+  readonly gizle: boolean
+  /** İş bitince ya da ajan onay beklerken bildirim gösterilsin. */
+  readonly haber: boolean
   /** Java dil sunucusu: tamamlama, hata işaretleme, tanıma gitme. */
   readonly java: boolean
   /** Java projesi yalnızca yerel Maven deposuyla çözülsün; hiçbir depoya bağlanılmasın. */
@@ -55,6 +59,8 @@ export const defaults: Values = {
   komutAgi: true,
   denetim: true,
   hafiza: true,
+  gizle: true,
+  haber: true,
   java: true,
   javaCevrimdisi: true,
   // Sunucular genellikle 8'e izin verir. İptal edilen istek sunucuda biraz daha açık kalabildiği için pay bırakılır.
@@ -109,7 +115,7 @@ export function managed(): Managed {
   }
 }
 
-const SWITCHES = ["tarayici", "masaustu", "gorsel", "komutAgi", "denetim", "hafiza", "java", "javaCevrimdisi"] as const
+const SWITCHES = ["tarayici", "masaustu", "gorsel", "komutAgi", "denetim", "hafiza", "gizle", "haber", "java", "javaCevrimdisi"] as const
 export type Switch = (typeof SWITCHES)[number]
 export const isLimit = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 32
 export const isSwitch = (value: unknown): value is Switch => SWITCHES.includes(value as Switch)
@@ -140,6 +146,8 @@ export function get(): Values {
     komutAgi: flag("komutAgi"),
     denetim: flag("denetim"),
     hafiza: flag("hafiza"),
+    gizle: flag("gizle"),
+    haber: flag("haber"),
     java: flag("java"),
     javaCevrimdisi: flag("javaCevrimdisi"),
     esZamanli: isLimit(value.esZamanli) ? value.esZamanli : defaults.esZamanli,

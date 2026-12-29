@@ -75,6 +75,10 @@ const render = (matches: EncodedOutput, truncated: boolean, maxBytes = ToolOutpu
   return { content: lines.join("\n"), truncated: cut }
 }
 
+/** Okunması ayrıca sorulan ya da yasak olan dosyalar aramayla da açılmaz (defaults.ts içindeki "read" kuralları). */
+const SECRET_FILES = ["**/.env", "**/.env.*", "**/*.pfx", "**/*.p12", "**/*.jks", "**/*.keystore", "**/*id_rsa*", "**/anahtarlar.json"]
+const isSecretFile = (file: string) => /^\.env(?:\.(?!example$).*)?$|\.(?:pfx|p12|jks|keystore)$|id_rsa|^anahtarlar\.json$/i.test(path.basename(file))
+
 /** Format raw search matches into concise model content. */
 export const toModelContent = (matches: EncodedOutput, truncated = false) => render(matches, truncated).content
 
@@ -94,7 +98,7 @@ export const Plugin = {
           name,
           options: { codemode: false },
           description:
-            "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Returns matching file paths, line numbers, and line previews.",
+            "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Skips .env, keystore and private key files; use `read` for those. Returns matching file paths, line numbers, and line previews.",
           input: Input,
           output: Output,
           execute: (input, context) =>
@@ -118,6 +122,13 @@ export const Plugin = {
               })
               const root = target.absolute
               const type = yield* ToolSearch.pathType(target.environment.files, root, input.path ?? ".")
+              if (type === "file" && isSecretFile(root))
+                yield* permission.assert({
+                  action: "read",
+                  resources: [target.resource],
+                  save: ["*"],
+                  ...Permission.invocation(context),
+                })
               const cwd = type === "directory" ? root : path.dirname(root)
               const result = yield* ToolSearch.bounded(input.limit ?? FileSystem.DEFAULT_SEARCH_LIMIT, (limit) =>
                 ripgrep.grep({
@@ -126,6 +137,7 @@ export const Plugin = {
                   pattern: input.pattern,
                   file: type === "file" ? path.basename(root) : undefined,
                   include: input.include,
+                  exclude: type === "file" ? undefined : SECRET_FILES,
                   literal: input.literal,
                   caseSensitive: input.caseSensitive,
                   limit,

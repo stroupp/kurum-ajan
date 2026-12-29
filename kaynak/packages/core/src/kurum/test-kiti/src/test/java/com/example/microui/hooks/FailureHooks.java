@@ -129,6 +129,8 @@ public class FailureHooks {
             const value = node.getAttribute(name);
             if (value) a[name] = value.slice(0, 80);
           }
+          // Ids a framework makes up ("mui-1284", ":r3:") change on every load and only mislead.
+          if (node.id && !/[:]|\\d{3,}|^(mui|radix|headlessui|react)-/.test(node.id)) a.id = node.id.slice(0, 80);
           const x = Array.from(node.childNodes)
             .filter(child => child.nodeType === Node.TEXT_NODE)
             .map(child => child.textContent.trim())

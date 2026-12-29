@@ -27,6 +27,10 @@ Paketin bağımlılığı ve kurulum betiği yoktur; kurarken internetten bir ş
 - **Ne yapabilir?** Projedeki dosyaları okur; varsayılan olarak onayla dosya değiştirir, kullanıcının yetkisiyle komut çalıştırır, Edge'i ve
   masaüstünü kontrol eder. Yönetici `C:\ProgramData\kurum-ajan\izinli-adresler.json` ile kapatabilir:
   `{"kapali": ["masaustu", "tarayici", "uzanti", "hicsorma"]}`.
+- **Açılan projeye güvenilmez.** Projenin kendi eklentisi, MCP sunucusu ve izin gevşeten kuralları yok sayılır. MCP araçları onay ister.
+- **Test veritabanı** yalnızca kullanıcı eklerse okunur: tek bir SELECT, salt okunur bağlantı, yalnızca kurum ağındaki adres. Parola Windows DPAPI
+  ile şifrelenir, modele gitmez.
+- **Parolalar:** ayar dosyaları ve araç çıktılarındaki parola ve anahtarlar modele yer tutucuyla gider. Kalıpla bulunur, tam bir güvence değildir.
 - **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen adreslere. Telemetri ve güncelleme denetimi yoktur. Ajanın çalıştırdığı bir
   program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
 - **LLM anahtarı** Windows DPAPI ile şifrelenir. Sohbetler ve denetim kaydı veri klasöründe şifresiz durur.

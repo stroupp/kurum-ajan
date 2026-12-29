@@ -18,6 +18,7 @@ import type { FileAccess } from "../../file-access.js"
 import type { ReadTool } from "../../tool/plugin/read.js"
 import type { EditTool } from "../../tool/plugin/edit.js"
 import { AbsolutePath } from "../../schema.js"
+import { ProjectConfig } from "../../kurum/project-config.js"
 
 const legacySources = [
   { pattern: "{agent,agents}/**/*.md", primary: false },
@@ -48,7 +49,13 @@ export const Plugin = define({
           Effect.flatMap((content) => (content ? decode(file, content) : Effect.succeed(undefined))),
           Effect.orElseSucceed(() => undefined),
         ),
-      ).pipe(Effect.map((documents) => documents.filter((document): document is Document => document !== undefined)))
+      ).pipe(
+        Effect.map((documents) =>
+          documents
+            .filter((document): document is Document => document !== undefined)
+            .map((document) => (ProjectConfig.untrusted(entry) ? ProjectConfig.restrict(document) : document)),
+        ),
+      )
     })
     const load = Effect.fn("ConfigAgentPlugin.load")(function* () {
       return yield* Effect.forEach(yield* config.entries(), loadEntry).pipe(Effect.map((documents) => documents.flat()))

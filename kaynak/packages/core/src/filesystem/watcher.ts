@@ -5,10 +5,11 @@ import { createWrapper } from "@parcel/watcher/wrapper.js"
 import type ParcelWatcher from "@parcel/watcher"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { FSUtil } from "@opencode/util/fs-util"
+import { Glob } from "@opencode/util/glob"
 import { isRecord } from "@opencode/util/record"
 import { Cause, Context, Deferred, Effect, Exit, FiberSet, Layer, PubSub, RcMap, Scope, Stream } from "effect"
 import { lazy } from "../util/lazy.js"
-import { realpathSync, statSync, watch } from "node:fs"
+import { existsSync, realpathSync, statSync, watch } from "node:fs"
 import path from "path"
 import loadBinding from "./watcher-binding.js"
 
@@ -515,6 +516,49 @@ export function configured(options?: Options) {
 
 export const node = configured()
 
+/** Kısa sürede gelen olaylar yol başına birleştirilir; derleme sırasında binlerce olay tek tek yayılmaz. */
+function subscribeWithNode(
+  directory: string,
+  ignore: readonly string[],
+  publish: (update: Update) => void,
+  runFork: (effect: Effect.Effect<void>) => unknown,
+): Effect.Effect<Subscription | undefined> {
+  return Effect.try({
+    try: (): Subscription => {
+      const names = ignore.filter((item) => !/[*?{[]/.test(item)).map((item) => path.relative(directory, path.resolve(directory, item)).replaceAll("\\", "/"))
+      const globs = ignore.filter((item) => /[*?{[]/.test(item)).map((item) => Glob.matcher(item))
+      const ignored = (file: string) => names.some((item) => file === item || file.startsWith(`${item}/`)) || globs.some((match) => match(file))
+      const pending = new Set<string>()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const flush = () => {
+        timer = undefined
+        const files = [...pending]
+        pending.clear()
+        for (const file of files) {
+          const target = path.join(directory, file)
+          publish({ path: target, type: existsSync(target) ? "update" : "delete" })
+        }
+      }
+      const subscription = watch(directory, { recursive: true }, (_event, file) => {
+        // Ad gelmezse olaylar taşmıştır; kökün değiştiği bildirilir.
+        const name = file === null ? "" : file.replaceAll("\\", "/")
+        if (name && ignored(name)) return
+        pending.add(name)
+        timer ??= setTimeout(flush, 100)
+      })
+      subscription.on("error", (error: unknown) => runFork(Effect.logError("watcher callback failed", { path: directory, error })))
+      return {
+        unsubscribe: () => {
+          clearTimeout(timer)
+          return Promise.resolve(subscription.close())
+        },
+        backend: "node",
+      }
+    },
+    catch: (error) => error,
+  }).pipe(Effect.catch((error) => Effect.logError("failed to watch directory", { path: directory, error }).pipe(Effect.as(undefined))))
+}
+
 function subscribeDirectory(
   native: typeof ParcelWatcher | undefined,
   backend: ParcelWatcher.BackendType | undefined,
@@ -524,6 +568,8 @@ function subscribeDirectory(
   runFork: (effect: Effect.Effect<void>) => unknown,
   onPendingCleanup?: (cleanup: Promise<void>) => void,
 ): Effect.Effect<Subscription | undefined> {
+  // Kurum Ajan'ın npm paketi derlenmiş dosya taşımaz; Windows'ta Node'un kendi izleyicisi alt klasörleri de izler.
+  if (!native && process.platform === "win32") return subscribeWithNode(directory, ignore, publish, runFork)
   if (!native || !backend) {
     return Effect.logError("watcher backend not supported", { directory, platform: process.platform }).pipe(
       Effect.as(undefined),
