@@ -40,9 +40,10 @@ Hiçbiri yönetici yetkisi istemez. Kurumunuzun yazılım onayı gerekiyorsa kur
   ikinci bir kurum içi modelle görür. Edge ve masaüstü her kullanımda onay ister.
 - **Görsel inceleme:** sohbete yapıştırılan ekran görüntüsünü görsel okuyabilen ikinci model inceler, ana model yanıtla işe devam eder.
   Bu model, girdiğiniz sunucunun listesinden kendiliğinden bulunup eklenir.
-- **Test otomasyonu:** React projesinin sayfalarını koddan bulur, eksik test-id'leri onayınızla ekler, Selenide + Cucumber testlerini sayfa
-  sayfa yazıp koşar. Uygulama kendi bilgisayarınızda ya da test ortamında olabilir; akışı siz seçersiniz. İş kurallarını koddan çıkarıp
-  onayınıza sunar, onayladıklarınızı teste çevirir. Seçtiğiniz saatlerde kendiliğinden çalışır ve durumunu raporlar.
+- **Test otomasyonu:** Test kiti programın içindedir, ayrıca bir şey kurulmaz. Kurulumu ve ayarları sohbetten yaptırabilirsiniz. React
+  projesinin sayfalarını koddan bulur, eksik test-id'leri onayınızla ekler, Selenide + Cucumber testlerini sayfa sayfa yazıp koşar. Uygulama
+  kendi bilgisayarınızda ya da test ortamında olabilir; akışı siz seçersiniz. İş kurallarını koddan çıkarıp onayınıza sunar,
+  onayladıklarınızı teste çevirir. Seçtiğiniz saatlerde kendiliğinden çalışır ve durumunu raporlar.
 - **Test veritabanı:** Oracle test veritabanını salt okunur sorgular; testler kaydın yazıldığını oradan doğrular.
 - **Günlük kullanım:** ajanın değişikliğini parça parça geri alma, sohbeti Jira ya da mail için dışa aktarma, uzun iş bitince bildirim,
   ölçülmüş kullanım özeti.
@@ -124,6 +125,10 @@ bun run test\gizli.ts
 node test\npm-paket.cjs
 node test\otomasyon.cjs lokal <kit klasörü>
 node test\otomasyon.cjs ortam <kit klasörü>
+node test\sohbet-kurulum.cjs kurulum <kit klasörü>
+node test\sohbet-kurulum.cjs kosu <kit klasörü>
+node test\sohbet-kurulum.cjs hazir <kit klasörü>
+node test\sohbet-kurulum.cjs ayar <kit klasörü>
 node test\otomasyon-is.cjs kural <kit klasörü>
 node test\otomasyon-is.cjs gece <kit klasörü>
 node test\otomasyon-is.cjs toplu <kit klasörü>
@@ -131,6 +136,8 @@ node test\gunluk.cjs
 node test\eklenti-kopru.cjs
 node test\ayar-izle.cjs
 bun run test\parca.ts
+bun run test\surucu.ts
+bun run test\surec.ts
 bun run test\taban.ts
 bun run test\veri.ts
 bun run test\zaman.ts

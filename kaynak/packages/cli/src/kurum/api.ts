@@ -660,9 +660,14 @@ export function handler(options: { readonly password: string }) {
             case "GET proje-ayari":
               return reply({ yoksayilan: ProjectConfig.ignored(existingFolder(q("klasor"))) })
             case "GET otomasyon":
-              return reply(Otomasyon.durum(existingFolder(q("klasor"))))
+              return reply(Otomasyon.durum(existingFolder(q("klasor")), q("taze") === "1"))
             case "PUT otomasyon":
               return reply(await Otomasyon.ayarla(body))
+            case "GET parola":
+              return reply(Otomasyon.parolaDurumu({ tur: q("tur"), ad: q("ad"), klasor: q("klasor"), hesap: q("hesap") }))
+            case "PUT parola":
+              await Otomasyon.parolaYaz(body)
+              return reply({ ok: true })
             case "POST otomasyon":
               return reply(await Otomasyon.islem(body))
             case "POST java":

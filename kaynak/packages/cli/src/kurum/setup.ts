@@ -1,6 +1,8 @@
 export * as Setup from "./setup"
 
 import { Java } from "@opencode/core/kurum/java"
+import { Kit } from "@opencode/core/kurum/kit"
+import { WebSurucu } from "@opencode/core/kurum/web-surucu"
 import bundled from "@opencode/core/ripgrep/bundled"
 import { VERSION } from "@opencode/core/ripgrep/release"
 import { Arama } from "@opencode/util/kurum/arama"
@@ -198,6 +200,13 @@ async function desktop(): Promise<Outcome> {
   }
 }
 
+/** Test otomasyonu kullanmayan için hiçbiri eksik sayılmaz; yalnızca ne bulunduğu yazılır. */
+function testKiti(): Outcome {
+  Kit.klasor()
+  const found = Kit.bulunan()
+  return { durum: "tamam", ayrinti: `Programın içinde, sürüm ${Kit.surum}; ayrıca kurulmaz · Java 17+: ${found.java || "bulunamadı"} · Maven: ${found.maven || "bulunamadı"} · Tarayıcı sürücüsü: ${WebSurucu.anlat("edge", "").metin}` }
+}
+
 async function java(): Promise<Outcome> {
   if (!Settings.get().java) return { durum: "tamam", ayrinti: "Kapalı" }
   if (!Java.supportFolder() && process.env.KURUM_KASA === "vscode") return { durum: "tamam", ayrinti: "Bu sürümde yok; VS Code'un kendi Java eklentisini kullanın" }
@@ -246,6 +255,7 @@ const STEPS: readonly { readonly id: string; readonly ad: string; readonly work:
   { id: "tarayici", ad: "Edge kontrolü", work: browser },
   { id: "masaustu", ad: "Masaüstü kontrolü", work: desktop },
   { id: "java", ad: "Java kod zekâsı", work: java },
+  { id: "kit", ad: "Test otomasyonu kiti", work: testKiti },
   { id: "llm", ad: "LLM bağlantısı", work: llm },
 ]
 

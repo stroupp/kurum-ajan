@@ -18,6 +18,7 @@ Paketin bağımlılığı ve kurulum betiği yoktur; kurarken internetten bir ş
   klasöründedir; güncelleme ve kaldırma bunları silmez.
 - **Kaldırma:** `npm uninstall -g kurum-ajan`
 - **Dosya araması** ripgrep ister. VS Code kuruluysa onun içindeki kullanılır. Bulunamazsa `rg.exe` yolunu `OPENCODE_RIPGREP_PATH` ortam değişkenine yazın.
+- **Test otomasyonu dahildir:** test kiti paketin içindedir; ayrı bir eklenti ya da MCP sunucusu gerekmez. Sohbete "test otomasyonunu kur" yazın.
 - **Bu pakette yok:** terminal paneli ve Java kod zekâsı. Ajan komutları ve Maven testlerini yine çalıştırır.
 
 ## Güvenlik incelemesi için

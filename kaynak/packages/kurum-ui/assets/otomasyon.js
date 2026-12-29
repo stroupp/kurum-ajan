@@ -11,7 +11,8 @@ let suzgec = ""
 let sayac = 0
 let sonCizim = {}
 
-const yukle = async () => (v = await api("GET", `/api/kurum/otomasyon?klasor=${encodeURIComponent(d.klasor)}`))
+/** `taze`: tarayıcı sürücüsü yeniden aranır; form açılırken istenir. */
+const yukle = async (taze) => (v = await api("GET", `/api/kurum/otomasyon?klasor=${encodeURIComponent(d.klasor)}${taze ? "&taze=1" : ""}`))
 const islem = (ad, ek = {}) => api("POST", "/api/kurum/otomasyon", { klasor: d.klasor, islem: ad, ...ek })
 
 export const otomasyonAc = dene(async () => {
@@ -19,7 +20,7 @@ export const otomasyonAc = dene(async () => {
   d.sayfa = "otomasyon"
   document.body.classList.add("ayarda")
   $("#otomasyon").setAttribute("aria-pressed", "true")
-  await yukle()
+  await yukle(true)
   formda = !v.kayitli
   sonCizim = {}
   cerceve()
@@ -95,7 +96,7 @@ function guncelle() {
     plan.giris.test[ayar.mod] ? el("button", { disabled: calisiyor, title: "Biten bütün testleri birlikte koşar", onclick: yap(() => islem("hepsini-kos")) }, "Hepsini koş") : null,
     gecen ? el("button", { onclick: raporAc }, "Rapor") : null,
     el("button", { disabled: calisiyor, onclick: yap(() => islem("kesfet")) }, plan.sayfalar.length ? "Sayfaları yenile" : "Sayfaları bul"),
-    el("button", { disabled: calisiyor, onclick: () => { formda = true; sonCizim = {}; cerceve() } }, "Ayarlar"),
+    el("button", { disabled: calisiyor, onclick: dene(async () => { await yukle(true); formda = true; sonCizim = {}; cerceve() }) }, "Ayarlar"),
   ])
   bolum("otoAkis", [ayar.mod, ayar.lokal.adres, ayar.ortam, calisiyor, ayar.ui], () => akisSecimi(ayar.mod, calisiyor, yapMod))
   bolum("otoDurum", [s, secili.length, secili.filter((x) => x.tamam).length], () => durumSeridi(secili, s))
@@ -134,6 +135,10 @@ function durumSeridi(secili, s) {
       : s.calisiyor
       ? el("div", { class: "serit" }, el("span", { class: "calisanIs" }, s.izin ? "Ajan izin bekliyor" : s.adim || "Hazırlanıyor"), s.oturum ? el("button", { onclick: () => islev.oturumAc(s.oturum) }, "Ajanı izle") : null)
       : s.not ? el("div", { class: s.hata ? "hata-kutu" : "serit", style: "white-space:pre-wrap" }, s.not) : null,
+    s.komut && !s.calisiyor ? el("div", { class: "kart" }, el("h3", {}, "Projenin kendi test komutu"),
+      el("table", { class: "kayit duz" }, el("tbody", {}, s.komut.satirlar.map(([ad, deger]) => el("tr", {}, el("th", { scope: "row" }, ad), el("td", {}, deger))))),
+      el("p", {}, "Testler bununla, bilgisayarınızda ve sizin yetkinizle koşulur. Onayınız yalnızca bu hali için geçerlidir; dosya değişirse yeniden sorulur."),
+      el("div", { class: "dugmeler" }, el("button", { class: "ana", onclick: yap(() => islem("komut-onay", { iz: s.komut.iz })) }, "Komutu onayla"))) : null,
   ]
 }
 
@@ -386,6 +391,10 @@ function form() {
   const secim = (etiket, deger, yaz, secenekler, not) => el("label", {}, etiket,
     el("select", { onchange: (e) => yaz(e.target.value) }, secenekler.map(([id, ad]) => el("option", { value: id, selected: id === deger }, ad))), not ? el("small", {}, not) : null)
   let parola = ""
+  const parolaGirdisi = el("input", { type: "password", autocomplete: "new-password", oninput: (e) => (parola = e.target.value) })
+  // Parola kullanıcıya aittir: ad değişince eskisi silinir.
+  const parolaNotu = () => (parolaGirdisi.placeholder = !v.parola ? "" : a.kullanici.toLowerCase() === v.ayar.kullanici.toLowerCase() ? "Kayıtlı; değiştirmek için yazın" : "Kullanıcı değişti; onun parolasını yazın")
+  parolaNotu()
   const akis = el("div", {})
   const modAlanlari = el("div", { class: "alanlar tek" })
   const ciz = () => {
@@ -422,11 +431,12 @@ function form() {
       dugme.disabled = false
     }
   }) },
+    v.kayitli ? null : el("div", { class: "serit" }, el("span", {}, "Test kiti programın içindedir, ayrıca bir şey kurulmaz. Bu formu doldurabilir ya da kurulumu ajana yaptırabilirsiniz."), el("button", { type: "button", onclick: () => islev.sohbettenKur() }, "Sohbetten kur")),
     el("h2", {}, "Nerede çalışalım?"), akis, modAlanlari,
     el("h2", {}, "Test kullanıcısı"), el("p", { class: "aciklama" }, "Uygulama giriş istiyorsa doldurun. Parola şifreli saklanır; modele, koda ve loga yazılmaz."),
     el("div", { class: "alanlar tek iki" },
-      alan("Kullanıcı adı", a.kullanici, (x) => (a.kullanici = x)),
-      el("label", {}, "Parola", el("input", { type: "password", autocomplete: "new-password", placeholder: v.parola ? "Kayıtlı; değiştirmek için yazın" : "", oninput: (e) => (parola = e.target.value) }))),
+      alan("Kullanıcı adı", a.kullanici, (x) => { a.kullanici = x; parolaNotu() }),
+      el("label", {}, "Parola", parolaGirdisi)),
     el("h2", {}, "Kapsam"),
     el("div", { class: "alanlar tek" }, secim("Ne kadar derin?", a.derinlik, (x) => (a.derinlik = x), [["ana", "Açılış testi, sonra ana akış ve alan doğrulamaları"], ["kural", "Bunlara ek olarak onayladığım iş kuralları"], ["acilis", "Yalnızca açılış testi"]], "Önce bütün sayfaların açılış testi yazılır, ana akışlar ondan sonra başlar. İş kurallarını model koddan çıkarır, siz onaylamadan test yazılmaz.")),
     v.veritabanlari.length
@@ -437,7 +447,7 @@ function form() {
       alan("Test projesinin klasörü", a.test, (x) => (a.test = x), "Boşsa kurulur; var olan Selenide + Cucumber projesi de olur.", { required: true }),
       alan("Java paketi", a.paket, (x) => (a.paket = x), "Yalnızca yeni kurulan projede kullanılır."),
       secim("Tarayıcı", a.tarayici, (x) => (a.tarayici = x), [["edge", "Edge"], ["chrome", "Chrome"]], "Yalnızca yeni kurulan projede kullanılır."),
-      alan("Tarayıcı sürücüsü", a.surucu, (x) => (a.surucu = x), "Tarayıcınızla aynı ana sürümde olmalı.", { placeholder: "C:\\araclar\\msedgedriver.exe" }),
+      alan("Tarayıcı sürücüsü", a.surucu, (x) => (a.surucu = x), v.surucuBilgi ? `Tarayıcınızla aynı ana sürümde olmalı. ${v.surucuBilgi[a.tarayici]}.` : "Tarayıcınızla aynı ana sürümde olmalı.", { placeholder: "C:\\araclar\\msedgedriver.exe" }),
       alan("Java 17+ klasörü", a.java, (x) => (a.java = x), v.bulunan.java ? `Boş bırakılırsa: ${v.bulunan.java}` : "Bu bilgisayarda bulunamadı; yolunu yazın."),
       alan("Maven (mvn.cmd)", a.maven, (x) => (a.maven = x), v.bulunan.maven ? `Boş bırakılırsa: ${v.bulunan.maven}` : "Bu bilgisayarda bulunamadı; projede mvnw.cmd yoksa yolunu yazın."),
       alan("Sunucu kodu: BFF (isteğe bağlı)", a.sunucu.bff, (x) => (a.sunucu.bff = x), "İş kuralları buradan da okunur. Klasör ya da Bitbucket adresi; dal için sonuna #develop ekleyin.", { placeholder: "C:\\projeler\\limit-bff" }),

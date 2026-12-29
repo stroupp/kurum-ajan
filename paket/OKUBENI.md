@@ -106,8 +106,8 @@ sorun listesi açılır. İlk açılış projeye göre birkaç saniye ile birka�
 
 ## Kullanım
 
-- `/` komutları açar: `/init` (proje kurallarını hazırlar), `/hata`, `/test`, `/incele`, `/guvenlik`, `/locator-onar`,
-  `/commit-mesaji`, `/acikla`, `/goal` (hedefe kadar çalışır), `/ozetle`.
+- `/` komutları açar: `/init` (proje kurallarını hazırlar), `/test-kur` (test otomasyonunu kurar), `/hata`, `/test`, `/incele`, `/guvenlik`,
+  `/locator-onar`, `/commit-mesaji`, `/acikla`, `/goal` (hedefe kadar çalışır), `/ozetle`.
 - `@` ile dosya eklenir.
 - Ajan çalışırken yazdığınız mesaj sıraya girer, bir sonraki adımda okunur.
 - Mesajınızın üstüne gelince çıkan **Buraya geri al**, konuşmayı ve dosya değişikliklerini geri alır.
@@ -193,7 +193,30 @@ Ajan test veritabanındaki tabloları okuyabilir, testler de kaydın gerçekten 
 
 ## Test otomasyonu
 
-Bir React projesinin Selenide + Cucumber testlerini baştan yazar. Sol çubuktaki tüp simgesiyle açılır.
+Bir React projesinin Selenide + Cucumber testlerini baştan yazar. **Test kiti programın içindedir:** ayrı bir eklenti, MCP sunucusu ya da
+kurulum gerekmez.
+
+**Sohbetten kurma.** UI projesini açıp sohbete "test otomasyonunu kur" yazın ya da `/test-kur` komutunu kullanın. Ajan bilgisayarda Java'yı,
+Maven'ı ve tarayıcı sürücüsünü arar, `package.json`'dan başlatma komutunu okur ve yalnızca bulamadığını sorar.
+
+- Kaydedilecek ayarlar bir onay kartında tek tek görünür; siz izin vermeden kaydedilmez. Söylemediğiniz ayar değişmez.
+- **Parolayı sohbete yazmayın.** Gerektiğinde sohbette ayrı bir alan açılır; oraya yazılan parola modele gitmez, şifreli saklanır. Test
+  kullanıcısını değiştirirseniz eski parola silinir ve yenisi istenir.
+- Sonrasını da sohbetten yönetebilirsiniz: "yalnızca limit sayfalarını seç", "başlat", "gece 21:00'de kendiliğinden başlasın", "limit test
+  veritabanını ekle", "rapor ver".
+- Bazı şeyler bilerek yalnızca ekrandadır: test-id ekleme, Bitbucket'a gönderme, iş kuralı onayı, `npm start` gibi proje betikleri dışındaki
+  başlatma komutları ve `\\sunucu\...` biçimindeki ağ yolları.
+
+**Hazır test projeniz varsa** klasörünü açmanız yeter: Cucumber kullanan Maven projesine kit kendiliğinden bağlanır. "@Limit testlerini koş"
+ya da "kırık testi onar" yazın. Kırılan seçicinin onarılabilmesi için kitin yardımcı sınıfları gerekir; ajan onayınızla ekler, var olan test
+kodunu değiştirmez.
+
+**Projenin kendi test komutu.** `heal.config.json` ya da `heal.env` dosyasında bir test komutu yazıyorsa program onu siz onaylamadan
+çalıştırmaz. Komut sohbette ve "Test otomasyonu" ekranında gösterilir; onay yalnızca o haline geçerlidir, dosya değişirse yeniden sorulur.
+Gradle projesinde bu komutun yazılı olması gerekir. Testleri koşma izni, test kodunu ve derleme dosyalarını (`pom.xml`, `mvnw.cmd`) kendi
+yetkinizle çalıştırma izni demektir.
+
+**Ekrandan kurma.** Aynı ayarlar sol çubuktaki tüp simgesindedir:
 
 1. UI projesini açın ve formda çalışma akışını seçin.
 2. Kaydedince UI kodu okunur ve sayfalar listelenir. İstemediklerinizin işaretini kaldırın, acil olanı **Öne al** ile başa alın.
@@ -246,8 +269,9 @@ görürsünüz. Kayıt `veri` klasöründe durur, Git'e girmez.
 başına geçen senaryo geçmiş sayılmaz, raporda ayrıca yazar. **Rapor** tamamlanan sayfaları, kuralları, olası uygulama hatalarını ve ölçülen
 süreleri tek sayfada gösterir; yazdırılabilir.
 
-Gerekenler: Java 17+, Maven, kurumun Maven deposuna erişim ve tarayıcınızla aynı sürümde sürücü (`msedgedriver.exe`). Yolları formun
-**Gelişmiş** bölümündedir. Test kullanıcısının parolası şifreli saklanır; modele ve koda yazılmaz.
+Gerekenler: Java 17+, Maven, kurumun Maven deposuna erişim ve tarayıcınızla aynı ana sürümde sürücü (`msedgedriver.exe`). Hepsi bilgisayarda aranır.
+Sürücüyü `veri\surucu` klasörüne koyarsanız kendiliğinden kullanılır; İndirilenler'deki dosya siz seçmeden çalıştırılmaz. Yollar formun
+**Gelişmiş** bölümünden de verilebilir. Test kullanıcısının parolası şifreli saklanır; modele ve koda yazılmaz.
 
 ## İzin düzeyleri
 

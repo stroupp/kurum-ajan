@@ -62,7 +62,7 @@ async function sor() {
   setTimeout(sor, ARALIK)
 }
 
-const NEDEN = { shell: "bir komut çalıştırmak istiyor", edit: "bir dosyayı değiştirmek istiyor", veritabani: "test veritabanını okumak istiyor", browser: "Edge'i kullanmak istiyor", desktop: "bir uygulamayı kullanmak istiyor", mcp: "bağlı bir sistemi kullanmak istiyor" }
+const NEDEN = { shell: "bir komut çalıştırmak istiyor", edit: "bir dosyayı değiştirmek istiyor", veritabani: "test veritabanını okumak istiyor", browser: "Edge'i kullanmak istiyor", desktop: "bir uygulamayı kullanmak istiyor", mcp: "bağlı bir sistemi kullanmak istiyor", test_otomasyonu: "test otomasyonunun ayarını değiştirmek istiyor" }
 
 /** Sunucu olayları; app.js her olayı buraya da verir. */
 export function haberOlay(type, data) {

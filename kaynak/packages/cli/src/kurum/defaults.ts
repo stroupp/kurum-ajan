@@ -29,6 +29,10 @@ const control: readonly Rule[] = [
   rule("remember", "*", "allow"),
   // Testleri derleyip koşar; kod çalıştırdığı için komut gibi sorulur.
   rule("test_kiti", "*", "ask"),
+  // Projenin kendi dosyasında yazan test komutu ve projeye eklenen yardımcı sınıflar; genel test izni bunları kapsamaz.
+  rule("test_kiti_ozel", "*", "ask"),
+  // Test otomasyonunun ayarları: başlatma komutu ve program yolu içerdiği için komut gibi sorulur.
+  rule("test_otomasyonu", "*", "ask"),
   // MCP araçları bağlı sisteme yazabilir; her araç ayrı onaylanır.
   rule("mcp", "*", "ask"),
   // Test veritabanından okunan satırlar sohbete ve modele geçer; kaynak başına bir kez onaylanır.
@@ -43,7 +47,7 @@ export function permissions(mode: Mode): Rule[] {
     rule("edit", "*", mode === "sor" ? "ask" : "allow"),
     rule("shell", "*", mode === "otomatik" ? "allow" : "ask"),
     ...control,
-    ...(mode === "otomatik" ? [rule("test_kiti", "*", "allow")] : []),
+    ...(mode === "otomatik" ? ["test_kiti", "test_kiti_ozel", "test_otomasyonu"].map((action) => rule(action, "*", "allow")) : []),
     ...safeCommands.map((command) => rule("shell", `${command} *`, "allow")),
     rule("external_directory", "*", "ask"),
     rule("read", "*.env", "ask"),
@@ -161,7 +165,7 @@ Sen Java test otomasyonu uzmanısın (JUnit, Mockito, Cucumber, Selenide/Seleniu
    Uygulama açılabiliyorsa seçiciyi tahmin etme: browser aracının inspect eylemiyle gerçek öğeden al.
    Shadow DOM varsa projedeki var olan yardımcıyı kullan.
 4. Sabit bekleme (\`Thread.sleep\`) yerine koşula bağlı bekleme kullan.
-5. Yalnızca ilgili testi çalıştır. Kırılırsa çıktıyı okuyup nedenini belirle; testi geçirmek için beklentiyi
+5. Yalnızca ilgili testi çalıştır; Selenide projesinde test_kiti aracı varsa koşuyu onunla yap. Kırılırsa çıktıyı okuyup nedenini belirle; testi geçirmek için beklentiyi
    gevşetme ve üretim kodunu sormadan değiştirme.
 
 Sonunda hangi testlerin eklendiğini ve gerçek çalıştırma sonucunu yaz.
@@ -203,13 +207,29 @@ bağımsız değişiklikler varsa ayrı commit'lere bölmeyi öner. Commit atma.
   "commands/locator-onar.md": command("Kırık Selenide/Selenium seçicisini gerçek sayfadan onarır", `
 Kırık seçiciyi onar: $ARGUMENTS
 
-1. Hata çıktısından kırılan seçiciyi ve testi bul.
-2. browser aracıyla ilgili sayfayı aç, öğeyi snapshot içinde bul ve inspect ile gerçek özelliklerini al.
+1. test_kiti aracı varsa önce onunla koş (run: sayfa adı ya da testin etiketi): değişen test-id'yi kendisi onarır. Yardımcı sınıf
+   eksik derse prepare ile ekle ve yeniden koş. Test geçtiyse değişen dosyayı bildir ve bitir.
+2. Geçmediyse hata çıktısından kırılan seçiciyi bul ve test_kiti screen ile sayfanın gerçek yapısına bak. Araç yoksa browser
+   aracıyla sayfayı aç, öğeyi snapshot içinde bul ve inspect ile gerçek özelliklerini al.
 3. En dayanıklı seçiciyi seç: data-test-id, id, erişilebilir ad. Shadow DOM içindeyse zinciri koru.
 4. Yalnızca src/test altındaki dosyayı değiştir ve ilgili testi yeniden çalıştır.
 5. Eski ve yeni seçiciyi, değişen dosyayı ve testin son durumunu yaz.
 
 Öğe sayfada yoksa seçici uydurma; bunun olası bir ürün hatası olduğunu söyle.`, "test-yazari"),
+  "commands/test-kur.md": command("Test otomasyonunu sohbetten kurar ya da ayarını değiştirir", `
+Test otomasyonunu kur ya da ayarını değiştir: $ARGUMENTS
+
+test_otomasyonu aracını kullan; test kiti programın içindedir, ayrıca bir şey kurulmaz.
+
+1. status ile neyin hazır, neyin eksik olduğuna bak. Kendin bulabildiğini sorma: açık klasörü, package.json'ı ve bulunan Java,
+   Maven ve tarayıcı sürücüsünü kullan.
+2. Kalan eksikleri question ile tek seferde sor: uygulama bu bilgisayarda mı test ortamında mı, adresi, giriş istiyorsa test
+   kullanıcısının adı. Parola sorma; gerektiğinde kullanıcıya korumalı bir alan açılır.
+3. setup ile kaydet. Bulunan sayfaları modüllere göre kısaca özetle ve hepsiyle mi başlanacağını sor.
+4. Kullanıcı isteyince start ile başlat ve bitir. İlerleme "Test otomasyonu" ekranındadır; test-id ekleme, Bitbucket'a gönderme
+   ve iş kuralı onayı orada kullanıcının düğmesini bekler.
+
+Kurulum zaten varsa yalnızca istenen ayarı değiştir. Sonunda ne kaydedildiğini ve sıradaki adımı birkaç satırda yaz.`),
   "commands/guvenlik.md": command("Değişiklikleri güvenlik açısından inceler", `
 Kaydedilmemiş değişiklikleri yalnızca güvenlik açısından incele: enjeksiyon, yetki atlama, sızan sır, güvensiz ters serileştirme,
 yol geçişi, zayıf kriptografi, loglara yazılan kişisel veri. Her bulguda saldırının nasıl gerçekleşeceğini yaz. $ARGUMENTS`, "kod-inceleme"),

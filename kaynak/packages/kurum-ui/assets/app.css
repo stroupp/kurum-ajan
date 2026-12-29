@@ -329,3 +329,10 @@ iframe.rapor.uzun{height:calc(100vh - 250px);min-height:420px;margin-top:12px}
 .secimler{display:flex;flex-wrap:wrap;gap:10px 18px}
 .secimler label{display:grid;gap:4px;font-weight:600}
 .secimler select{border:1px solid var(--cizgi);background:var(--yuzey);color:inherit;border-radius:7px;padding:8px 10px;font:inherit;font-weight:400}
+
+/* sohbetten kurulum: ayar tablosu ve korumalı parola alanı */
+.aracGrubu{display:grid;gap:10px}
+.kart.parola .dugmeler input{flex:1;min-width:180px}
+.kart.parola p{margin:0}
+.kart table.kayit th{font-weight:600;white-space:nowrap;padding-right:16px;vertical-align:top}
+.kart table.kayit td{overflow-wrap:anywhere}

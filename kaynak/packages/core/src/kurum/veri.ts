@@ -49,6 +49,9 @@ const yaz = (value: Ayar) => Settings.writeAtomic(file(), JSON.stringify(value, 
 export const parolaAdi = (k: Pick<Kaynak, "adres" | "kullanici">) =>
   `veritabani-${createHash("sha256").update(`${k.adres.toUpperCase()}|${k.kullanici.toUpperCase()}`).digest("hex").slice(0, 12)}`
 
+/** Parolanın hangi hesaba ait olduğu; parola istenirken yazar. */
+export const hesap = (k: Pick<Kaynak, "adres" | "kullanici">) => `${k.kullanici} · ${k.adres}`
+
 export function kaynak(ad: string): Kaynak {
   const list = oku().kaynaklar
   const found = list.find((item) => item.ad === ad.trim().toLowerCase())
@@ -121,13 +124,14 @@ export async function denetle(k: Kaynak, ayar: Ayar, eminim: boolean) {
   if (suspect && !eminim) throw new UretimError(`"${suspect}" üretim ya da UAT ortamına benziyor. Buraya yalnızca test veritabanı eklenmeli.`)
 }
 
-export async function kaydet(k: Kaynak, eski: string | undefined, parola: string | undefined, eminim: boolean) {
+/** `parolaSonra`: sohbetten eklenen veritabanının parolasını kullanıcı ayrıca, korumalı alana yazar. */
+export async function kaydet(k: Kaynak, eski: string | undefined, parola: string | undefined, eminim: boolean, parolaSonra = false) {
   const ayar = oku()
   const next: Kaynak = { ad: k.ad.trim().toLowerCase(), adres: k.adres.trim(), sema: k.sema.trim(), kullanici: k.kullanici.trim() }
   await denetle(next, ayar, eminim)
   if (next.ad !== eski && ayar.kaynaklar.some((item) => item.ad === next.ad)) throw new VeriError(`"${next.ad}" adı zaten kullanılıyor.`)
   if (parola) await Keys.set(parolaAdi(next), parola)
-  if (!Keys.has(parolaAdi(next))) throw new VeriError("Veritabanı parolasını yazın.")
+  if (!parolaSonra && !Keys.has(parolaAdi(next))) throw new VeriError("Veritabanı parolasını yazın.")
   const at = ayar.kaynaklar.findIndex((item) => item.ad === (eski ?? next.ad))
   yaz({ ...ayar, kaynaklar: at < 0 ? [...ayar.kaynaklar, next] : ayar.kaynaklar.map((item, index) => (index === at ? next : item)) })
   if (eski && eski !== next.ad) projelerde(eski, next.ad)
@@ -137,6 +141,8 @@ export async function kaydet(k: Kaynak, eski: string | undefined, parola: string
 function projelerde(ad: string, yeni?: string) {
   for (const p of Kit.projeler()) if (p.kaynaklar.includes(ad)) Kit.kaydet({ ...p, kaynaklar: p.kaynaklar.flatMap((item) => (item !== ad ? [item] : yeni ? [yeni] : [])) })
 }
+
+export const parolaVar = (k: Kaynak) => Keys.has(parolaAdi(k))
 
 export async function sil(ad: string) {
   const ayar = oku()
@@ -245,8 +251,8 @@ async function calistir(k: Kaynak, args: readonly string[], sinyal?: AbortSignal
   })
 }
 
-export async function dene(k: Kaynak) {
-  const answer = await calistir(k, ["check", `kaynak=KAYNAK.${k.sema}`])
+export async function dene(k: Kaynak, sinyal?: AbortSignal) {
+  const answer = await calistir(k, ["check", `kaynak=KAYNAK.${k.sema}`], sinyal)
   const [, state, detail] = /^kaynak: (tamam|hata) (.*)$/.exec(answer) ?? []
   if (state !== "tamam") throw new VeriError(acikla(detail ?? answer))
   const [, millis, tables] = /(\d+) ms, tablo (\S+)/.exec(detail!) ?? []

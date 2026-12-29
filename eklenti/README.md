@@ -6,6 +6,8 @@ Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ajanı. OpenCode 2.6.6'
 
 **Açma:** Sol çubuktaki Kurum Ajan simgesi → **Kurum Ajan'ı aç** (Ctrl+Alt+K). Ajan, VS Code'da açık olan projede başlar.
 
+**Test otomasyonu:** Test kiti eklentinin içindedir; ayrı bir eklenti ya da MCP sunucusu gerekmez. Sohbete "test otomasyonunu kur" yazın.
+
 ## Güvenlik incelemesi için
 
 - **Program içermez.** `.exe`, `.dll`, `.node` yoktur; bütün kod JavaScript'tir. Sunucu, VS Code'un kendi sürecinde (`Code.exe`, Node kipi)

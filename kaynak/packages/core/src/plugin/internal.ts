@@ -107,6 +107,7 @@ import { ImageTool } from "../kurum/image-tool.js"
 import { JavaTool } from "../kurum/java-tool.js"
 import { KurumPolicy } from "../kurum/policy.js"
 import { TestTool } from "../kurum/test-tool.js"
+import { OtomasyonTool } from "../kurum/otomasyon-tool.js"
 import { VeriTool } from "../kurum/veri-tool.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
@@ -249,6 +250,7 @@ const pre = [
   JavaTool.Plugin,
   ImageTool.Plugin,
   TestTool.Plugin,
+  OtomasyonTool.Plugin,
   VeriTool.Plugin,
   KurumPolicy.RememberPlugin,
   KurumPolicy.Plugin,

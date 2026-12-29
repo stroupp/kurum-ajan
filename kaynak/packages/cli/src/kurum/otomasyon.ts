@@ -5,6 +5,7 @@ import { Kit } from "@opencode/core/kurum/kit"
 import { Servis } from "@opencode/core/kurum/servis"
 import { kos } from "@opencode/core/kurum/test-tool"
 import { Veri } from "@opencode/core/kurum/veri"
+import { WebSurucu } from "@opencode/core/kurum/web-surucu"
 import { Audit } from "@opencode/util/kurum/audit"
 import { Egress } from "@opencode/util/kurum/egress"
 import { Keys } from "@opencode/util/kurum/keys"
@@ -207,6 +208,8 @@ interface Surucu {
   kuralDeneme: Map<string, number>
   /** Biten testlerin hepsini koşma isteği. */
   hepsi: boolean
+  /** Projenin kendi dosyasında yazan ve henüz onaylamadığınız test komutu. */
+  komut?: { readonly iz: string; readonly satirlar: readonly (readonly [string, string])[] }
   /** Geçici bir sorun yüzünden bekliyor. */
   bekleme?: { readonly neden: string; readonly bitis: number; readonly uyandir: () => void }
   /** Kendiliğinden başlayan çalışmanın penceresi (başlangıç ve bitiş anı). */
@@ -422,7 +425,7 @@ function sonuc(p: Kit.Proje, plan: Plan) {
 
 const izinler = (p: Kit.Proje) => [
   // Ajan bu oturumda yalnızca test dosyası yazar; komut, tarayıcı ve masaüstü kapalıdır, bu yüzden onay istemez.
-  ...["edit", "shell", "browser", "desktop", "subagent", "question", "external_directory", "remember", "mcp", "veritabani"].map((action) => ({ action, resource: "*", effect: "deny" as const })),
+  ...["edit", "shell", "browser", "desktop", "subagent", "question", "external_directory", "remember", "mcp", "veritabani", "test_otomasyonu", "test_kiti_ozel"].map((action) => ({ action, resource: "*", effect: "deny" as const })),
   { action: "edit", resource: "src/test/*", effect: "allow" as const },
   { action: "test_kiti", resource: "*", effect: "allow" as const },
   // Bu proje için seçtiğiniz test veritabanları; yalnızca okunur.
@@ -549,10 +552,23 @@ test_kiti screen (page: "${item.ad}") ile sayfanın gerçek haline${Eye.availabl
 - Tek bir iş kuralına uymuyorsa rule (product-bug) ile bildir, o senaryoyu sil ve ötekilerle sürdür.
 - Giriş, veri ya da ortam sorunuysa problem (environment) ile bildir.`
 
+/** Projenin kendi dosyasında yazan test komutu siz onaylamadan çalışmaz; onaydan sonra değişirse yeniden sorulur. */
+async function komutDenetle(s: Surucu) {
+  const satirlar = await Kit.projeKomutlari(s.proje)
+  const iz = Kit.komutIzi(satirlar)
+  if (iz === "" || iz === s.proje.komut) return
+  s.komut = { iz, satirlar }
+  throw new Dur("Bu projenin kendi test komutu var; onaylamadan çalıştırılmaz.")
+}
+async function testKos(s: Surucu, args: readonly string[], sayfa?: string, sureMs?: number) {
+  await komutDenetle(s)
+  return kos(s.proje, args, s.kontrol.signal, sayfa, sureMs)
+}
+
 /** Sürücünün kendi koşusu: ajanın "geçti" demesi yetmez. */
 async function dogrula(s: Surucu, ad: string, kurallar: readonly string[] = []) {
   const args = ["--sayfa", ad, "--json", ...(kurallar.length ? ["--kurallar", kurallar.join(",")] : [])]
-  const result = await kos(s.proje, ["--max", "1", "--tags", `@${ad}`], s.kontrol.signal, ad)
+  const result = await testKos(s, ["--max", "1", "--tags", `@${ad}`], ad)
   if (s.kontrol.signal.aborted) throw new Dur("Durduruldu.")
   if (ORTAK[result.durum]) throw ortakSorun(s, result.durum)
   s.ilerledi = true
@@ -572,7 +588,7 @@ async function kontrol(s: Surucu, args: readonly string[]) {
 
 /** Koşulamayan testin denetimi: derleniyor ve gerçekten bir şey doğruluyor mu. */
 async function derlenir(s: Surucu, ad: string) {
-  const compiled = await kos(s.proje, ["--max", "1", "--", "-DskipTests"], s.kontrol.signal)
+  const compiled = await testKos(s, ["--max", "1", "--", "-DskipTests"])
   if (s.kontrol.signal.aborted) throw new Dur("Durduruldu.")
   if (ORTAK[compiled.durum]) throw ortakSorun(s, compiled.durum)
   if (!compiled.gecti) return { tur: "Test derlenmiyor", neden: Kit.hataSatirlari(s.proje, 1500) || compiled.cikti.slice(-1000) }
@@ -897,7 +913,7 @@ async function topluKos(s: Surucu) {
     const group = names.slice(at, at + 100)
     s.adim = `Biten testlerin hepsi koşuluyor (${Math.min(at + 100, names.length)} / ${names.length} sayfa)`
     const from = Date.now()
-    const result = await kos(p, ["--max", "1", "--tags", group.map((name) => `@${name}`).join(" or ")], s.kontrol.signal, undefined, 6 * 60 * DAKIKA)
+    const result = await testKos(s, ["--max", "1", "--tags", group.map((name) => `@${name}`).join(" or ")], undefined, 6 * 60 * DAKIKA)
     if (s.kontrol.signal.aborted) throw new Dur("Durduruldu.")
     if (ORTAK[result.durum]) throw ortakSorun(s, result.durum)
     s.ilerledi = true
@@ -1038,6 +1054,7 @@ async function dongu(s: Surucu) {
   s.hata = false
   s.not = ""
   s.ilerledi = false
+  s.komut = undefined
   s.kuralDeneme.clear()
   s.kontrol = new AbortController()
   const start = Date.now()
@@ -1054,6 +1071,7 @@ async function dongu(s: Surucu) {
       if (s.gece && Date.now() >= s.gece.bitir) throw new Dur("Gece çalışmasının süresi doldu.")
       try {
         if (!hazir) {
+          await komutDenetle(s)
           await uygulamaHazir(s)
           if (s.proje.mod === "ortam") await yokla(s.proje).catch(() => {})
           // Kesintiden sonra yinelenmez: o sırada açık olan sayfanın dosyaları yerinde kalmalı.
@@ -1232,11 +1250,15 @@ async function tekIs(s: Surucu, is: (s: Surucu) => Promise<void>) {
   s.hata = false
   s.not = ""
   s.ilerledi = false
+  s.komut = undefined
   s.kuralDeneme.clear()
   s.kontrol = new AbortController()
   const start = Date.now()
   try {
-    if (is === topluKos) await uygulamaHazir(s)
+    if (is === topluKos) {
+      await komutDenetle(s)
+      await uygulamaHazir(s)
+    }
     await is(s)
     s.not = sonuc(s.proje, planOku(s.proje))
   } catch (error) {
@@ -1253,14 +1275,9 @@ async function tekIs(s: Surucu, is: (s: Surucu) => Promise<void>) {
   }
 }
 
-/** Araçları yenilemek süren sohbetleri keser; onlar bitene kadar beklenir. */
+/** Test klasörü daha önce açılmışsa araç listesi eskidir; süren sohbetler kesilmeden tazelenir. */
 async function araclariYenile(s: Surucu) {
-  while (Object.keys((await cagir("GET", "/api/session/active")).data).length > 0) {
-    if (s.kontrol.signal.aborted) throw new Dur("Durduruldu.")
-    s.adim = "Süren sohbetin bitmesi bekleniyor"
-    await sleep(1000)
-  }
-  await cagir("POST", "/api/location/reload")
+  await Kit.araclariTazele()
   s.yenile = false
 }
 
@@ -1296,7 +1313,33 @@ setInterval(async () => {
 
 // ---- arayüzün kullandığı işlemler ----
 
-export function durum(folder: string) {
+const surucuBilgi = (p: Kit.Proje) => ({ edge: WebSurucu.anlat("edge", p.tarayici === "edge" ? p.surucu : "").metin, chrome: WebSurucu.anlat("chrome", p.tarayici === "chrome" ? p.surucu : "").metin })
+
+/** Sohbette istenen parolanın kasadaki adı. İstekten sonra kullanıcı ya da veritabanının adresi değiştiyse istek geçersizdir. */
+function parolaYeri(istek: Record<string, unknown>) {
+  if (istek.tur === "veritabani") {
+    const k = Veri.oku().kaynaklar.find((item) => item.ad === text(istek.ad))
+    return k && Veri.hesap(k) === text(istek.hesap, 2000) ? Veri.parolaAdi(k) : undefined
+  }
+  const p = Kit.projeBul(text(istek.klasor))
+  return p && p.kullanici === text(istek.ad) ? Kit.parolaAdi(p.test) : undefined
+}
+export function parolaDurumu(istek: Record<string, unknown>) {
+  const yer = parolaYeri(istek)
+  return { gecerli: yer !== undefined, kayitli: yer !== undefined && Keys.has(yer) }
+}
+/** Sohbette yazılan parola yalnızca buradan geçer: modele, günlüğe ve ayar dosyasına girmez. */
+export async function parolaYaz(body: Record<string, unknown>) {
+  const parola = typeof body.parola === "string" ? body.parola : ""
+  if (!parola) throw new OtomasyonError("Parolayı yazın.")
+  const yer = parolaYeri(body)
+  if (!yer) throw new OtomasyonError("Bu istek eskidi: kullanıcı ya da veritabanının adresi sonradan değişti. Ajan yeniden isteyince o alana yazın.")
+  await Keys.set(yer, parola)
+}
+
+/** `taze`: sürücü yeniden aranır; kullanıcı dosyayı az önce koymuş olabilir. */
+export function durum(folder: string, taze = false) {
+  if (taze) for (const tarayici of ["edge", "chrome"] as const) WebSurucu.ara(tarayici, true)
   const p = Kit.projeBul(folder)
   const bulunan = Kit.bulunan()
   if (!p) {
@@ -1304,7 +1347,8 @@ export function durum(folder: string) {
     // Açık klasör UI projesiyse testler onun yanına, ayrı bir klasöre kurulur.
     const ui = inside("package.json") && !inside("pom.xml")
     const empty = Kit.bosProje(ui ? path.join(path.dirname(folder), `${path.basename(folder)}-testleri`) : folder)
-    return { ayar: { ...empty, ui: ui ? folder : "" }, kayitli: false, bulunan, parola: false, veritabanlari: Veri.oku().kaynaklar.map((item) => ({ ad: item.ad, sema: item.sema })) }
+    const suggestion = ui ? Kit.uiOneri(folder) : undefined
+    return { ayar: { ...empty, ui: ui ? folder : "", ...(suggestion ? { lokal: { adres: suggestion.adres, baslat: suggestion.baslat } } : {}) }, kayitli: false, bulunan, surucuBilgi: surucuBilgi(empty), parola: false, veritabanlari: Veri.oku().kaynaklar.map((item) => ({ ad: item.ad, sema: item.sema })) }
   }
   const s = surucu(p)
   const plan = planOku(p)
@@ -1312,6 +1356,7 @@ export function durum(folder: string) {
     ayar: p,
     kayitli: true,
     bulunan,
+    surucuBilgi: surucuBilgi(p),
     veritabanlari: Veri.oku().kaynaklar.map((item) => ({ ad: item.ad, sema: item.sema })),
     parola: Keys.has(Kit.parolaAdi(p.test)),
     plan: {
@@ -1335,7 +1380,7 @@ export function durum(folder: string) {
     },
     sonraki: p.zaman.acik ? sonrakiBaslama(p.zaman) : undefined,
     surucu: {
-      acik: s.acik, calisiyor: s.calisiyor, adim: s.adim, sayfa: s.sayfa, oturum: s.oturum, izin: s.izin, not: s.not, hata: s.hata, ekle: s.ekle, oku: s.oku, gece: s.gece,
+      acik: s.acik, calisiyor: s.calisiyor, adim: s.adim, sayfa: s.sayfa, oturum: s.oturum, izin: s.izin, not: s.not, hata: s.hata, ekle: s.ekle, oku: s.oku, gece: s.gece, komut: s.komut,
       bekleme: s.bekleme && { neden: s.bekleme.neden, bitis: s.bekleme.bitis }, gunluk: s.gunluk.slice(-30),
     },
   }
@@ -1387,6 +1432,7 @@ export async function ayarla(body: Record<string, unknown>) {
     kaynaklar: Array.isArray(input.kaynaklar) ? input.kaynaklar.map(String).filter((ad) => Veri.oku().kaynaklar.some((item) => item.ad === ad)) : [],
     sunucu: { bff: text(input.sunucu?.bff), be: text(input.sunucu?.be) },
     zaman: before?.zaman ?? empty.zaman,
+    ...(before?.komut ? { komut: before.komut } : {}),
   }
   if (!/^[a-z_]\w*(\.[a-z_]\w*)+$/.test(value.paket)) throw new OtomasyonError("Java paketi com.ornek.testler biçiminde olmalı.")
   if (value.ortam.alt.split("/").includes("..")) throw new OtomasyonError("Depo içindeki klasör geçersiz.")
@@ -1394,13 +1440,18 @@ export async function ayarla(body: Record<string, unknown>) {
     if (file && !fs.existsSync(file)) throw new OtomasyonError(`${label} bulunamadı: ${file}`)
   for (const code of [value.sunucu.bff, value.sunucu.be]) {
     if (path.isAbsolute(code) && !fs.existsSync(code)) throw new OtomasyonError(`Sunucu kodunun klasörü bulunamadı: ${code}`)
-    if (code && !path.isAbsolute(code)) await UiDepo.adresDenetle(code.replace(/#[^#]*$/, ""))
+    if (!code || path.isAbsolute(code)) continue
+    const [, adres, dal] = /^(.*?)(?:#([^#]*))?$/.exec(code)!
+    if (dal !== undefined && !/^(?!-)[\w./-]+$/.test(dal)) throw new OtomasyonError(`Sunucu kodunun dalı geçersiz: ${dal}`)
+    await UiDepo.adresDenetle(adres!)
   }
   denetle(value)
   // Arayüz kaydettikten sonra bu klasörü açar.
   fs.mkdirSync(value.test, { recursive: true })
+  // Parola kullanıcının kendisine aittir: ad değişince silinir. Yeni kullanıcı eski parolayla denenseydi hesabı kilitlenebilirdi.
+  const kullaniciDegisti = before !== undefined && before.kullanici.toLowerCase() !== value.kullanici.toLowerCase()
   if (typeof body.parola === "string" && body.parola) await Keys.set(Kit.parolaAdi(value.test), body.parola)
-  if (body.parola === null) await Keys.set(Kit.parolaAdi(value.test), undefined)
+  else if (body.parola === null || kullaniciDegisti) await Keys.set(Kit.parolaAdi(value.test), undefined)
   Kit.kaydet(value)
   const s = surucu(value)
   // Yeni proje ya da veritabanı seçimi ajanın araç listesini değiştirir.
@@ -1445,6 +1496,7 @@ export async function islem(body: Record<string, unknown>) {
       denetle(p)
       if (!s.calisiyor && planOku(p).sayfalar.length === 0) throw new OtomasyonError("Önce sayfaları bulun.")
       baskaVar()
+      WebSurucu.ara(p.tarayici, true)
       // Açılış testi engeli yeniden denemekle açılır.
       planYaz(p, (plan) => delete plan.giris.engel)
       s.acik = true
@@ -1545,6 +1597,19 @@ export async function islem(body: Record<string, unknown>) {
     case "simdi-dene":
       s.bekleme?.uyandir()
       return {}
+    case "komut-onay": {
+      // Yalnızca gösterilen hali onaylanır; dosya bu arada değiştiyse yenisi gösterilir.
+      const satirlar = await Kit.projeKomutlari(p)
+      const iz = Kit.komutIzi(satirlar)
+      s.komut = iz === "" || iz === text(body.iz) ? undefined : { iz, satirlar }
+      if (iz === "" || s.komut) throw new OtomasyonError("Projenin test komutu bu arada değişti; yeniden bakın.")
+      const next = { ...Kit.proje(p.test)!, komut: iz }
+      Kit.kaydet(next)
+      s.proje = next
+      if (!s.calisiyor) Object.assign(s, { not: "Projenin test komutu onaylandı; başlatabilirsiniz.", hata: false })
+      Audit.write("otomasyon", { islem: "komut-onay", komut: satirlar.map(([name, item]) => `${name}=${item}`).join("; ").slice(0, 500) })
+      return {}
+    }
     case "hepsini-kos":
       if (!planOku(p).giris.test[p.mod]) throw new OtomasyonError("Henüz geçen bir test yok.")
       baskaVar()
@@ -1654,3 +1719,6 @@ export async function islem(body: Record<string, unknown>) {
   }
   throw new OtomasyonError("Bilinmeyen işlem.")
 }
+
+// Sohbetteki test_otomasyonu aracı ekranla aynı işlevleri kullanır.
+Kit.yonetim.bagli = { durum, ayarla, islem }

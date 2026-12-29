@@ -7,7 +7,7 @@ const { spawn, spawnSync } = require("child_process"), fs = require("fs"), path 
 const MOD = process.argv[2], KIT = path.resolve(process.argv[3] ?? "")
 if (!["kural", "gece", "toplu"].includes(MOD) || !fs.existsSync(path.join(KIT, "src/mfe"))) throw new Error("Kullanım: otomasyon-is.cjs kural|gece|toplu <kit klasörü>")
 const ek = { kural: 20, gece: 30, toplu: 40 }[MOD], P = { srv: 4880 + ek, llm: 9480 + ek, ui: 5380 + ek, db: 9150 + ek }, B = `http://127.0.0.1:${P.srv}`, J = JSON.stringify
-const K = fs.mkdtempSync(path.join(os.tmpdir(), `kurum-is-${MOD}-`)), UI = path.join(K, "uygulama-ui"), TEST = path.join(K, "testler"), BFF = path.join(K, "limit-bff"), PK = "src/test/java/com/kurum/testler", OZ = "src/test/resources/features"
+const K = fs.mkdtempSync(path.join(os.tmpdir(), `kurum-is-${MOD}-`)), UI = path.join(K, "uygulama-ui"), TEST = path.join(K, "testler"), BFF = path.join(K, "limit-bff")
 const git = (cwd, ...a) => { const r = spawnSync("git", ["-c", "user.name=Deneme", "-c", "user.email=deneme@ornek.test", ...a], { cwd, encoding: "utf8", windowsHide: true }); if (r.status) throw new Error(`git ${a.join(" ")}: ${r.stderr}`); return r.stdout.trim() }
 const RESIM = process.env.KURUM_RESIM, resim = async (ad, koyu) => { if (RESIM && edge) await edge.resim(path.join(RESIM, `is-${MOD}-${ad}.png`), koyu) }
 const PEN = path.join(K, "pencere.txt"), gozcu = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "pencere-izle.ps1"), "-Saniye", "400", "-Cikti", PEN, "-Kok", String(process.pid)], { windowsHide: true, stdio: "ignore" })
@@ -31,21 +31,14 @@ fs.writeFileSync(path.join(BFF, "src/main/java/hesap/HesapServis.java"), `packag
 // ---- sahte model ----
 const istek = { arac: new Set(), ilk: [], modele: [], kural: 0 }
 let kuralBozuk = false
-const sinif = (ad) => ad[0].toUpperCase() + ad.slice(1)
-const kimlikler = (metin) => [...metin.split("Test-id'si olmayan")[0].matchAll(/^- ([a-z][\w-]*) <\w+> (page|select|input|button)/gm)].map((m) => m[1]).slice(0, 2)
-const sayfaJava = (ad, idler, bozuk) => `package com.kurum.testler.pages;\n\nimport static com.codeborne.selenide.Condition.visible;\nimport static com.kurum.testler.support.Shell.byTestId;\n\npublic class ${sinif(ad)}Page {\n    public void shouldBeOpen() {\n${idler.map((i) => `        byTestId("${i}").shouldBe(${bozuk ? "yokBoyle" : "visible"});`).join("\n")}\n    }\n}\n`
-const adimJava = (ad, rota) => `package com.kurum.testler.steps;\n\nimport com.kurum.testler.pages.AppPage;\nimport com.kurum.testler.pages.${sinif(ad)}Page;\nimport io.cucumber.java.en.Then;\nimport io.cucumber.java.en.When;\n\npublic class ${sinif(ad)}Steps {\n    private final AppPage app = new AppPage();\n    private final ${sinif(ad)}Page page = new ${sinif(ad)}Page();\n\n    @When("${ad} sayfasına gidilir")\n    public void gidilir() {\n        app.openPage("${rota}");\n    }\n\n    @Then("${ad} sayfasının ana elemanları görünür")\n    public void gorunur() {\n        page.shouldBeOpen();\n    }\n}\n`
-const senaryo = (ad, isim, ara = "") => `\n  Scenario: ${isim}\n    Given uygulama açılır\n${ara}    When ${ad} sayfasına gidilir\n    Then ${ad} sayfasının ana elemanları görünür\n`
+const { PK, OZ, sinif, kimlikler, sayfaJava, adimJava, senaryo, girisYaz } = require("./sahte-yazar.cjs")
 const KURAL_ADIM = `package com.kurum.testler.steps;\n\nimport static com.kurum.testler.support.Shell.byTestId;\nimport static org.testng.Assert.assertEquals;\n\nimport com.codeborne.selenide.Condition;\nimport com.kurum.testler.hooks.ServiceCalls;\nimport com.kurum.testler.support.Database;\nimport io.cucumber.java.en.Given;\nimport io.cucumber.java.en.Then;\n\npublic class HesapKuralSteps {\n    @Given("servis bütün hesapları bloke döndürür")\n    public void bloke() {\n        ServiceCalls.change("/api/hesap/liste", "accounts[].blocked", true);\n    }\n\n    @Then("vadesiz hesap bloke işaretli")\n    public void isaretli() {\n        byTestId("accounts-text-blocked-checking").shouldBe(Condition.visible);\n    }\n\n    @Then("aktif müşterinin limiti veritabanında {string}")\n    public void limit(String tutar) {\n        assertEquals(Database.findOne("limit", "SELECT LIMIT_TUTARI FROM MUSTERI_LIMIT WHERE MUSTERI_NO = ?", 101).get("LIMIT_TUTARI"), tutar);\n    }\n}\n`
 const K1 = "\n  Scenario: K01 Bloke hesap işaretlenir\n    Given uygulama açılır\n    And servis bütün hesapları bloke döndürür\n    When accounts sayfasına gidilir\n    Then vadesiz hesap bloke işaretli\n", K3 = '\n  Scenario: K04 Aktif müşterinin limiti tanımlıdır\n    Given uygulama açılır\n    Then aktif müşterinin limiti veritabanında "50000.00"\n'
 function karar(metin, sonuc) {
   const kit = (a) => ["test_kiti", a], yaz = (p, content) => ["write", { path: p, content }], n = sonuc.length, dosya = (ad) => `${OZ}/${ad}.feature`
   const oz = (metin2) => metin2.replace(/^Read file[^\n]*\n/, "").split("\n").map((s) => s.replace(/^\d+: ?/, "")).join("\n").replace(/\n?\[Output.*$/s, "")
   if (metin.includes("VTDENE")) return [["veritabani", { action: "tables", source: "limit", text: "müşteri" }], ["veritabani", { action: "schema", source: "limit", table: "MUSTERI_LIMIT" }], ["veritabani", { action: "rows", source: "limit", table: "MUSTERI_LIMIT", where: [{ column: "DURUM", op: "=", value: "A" }], order: "-MUSTERI_NO" }], ["veritabani", { action: "rows", source: "limit", table: "MUSTERI_LIMIT; DELETE FROM X" }]][n] ?? "Bitti."
-  if (metin.includes("açılış testini hazırla")) {
-    const f = `${PK}/pages/AppPage.java`
-    return [kit({ action: "run", page: "giris" }), kit({ action: "screen" }), ["read", { path: f }], ["edit", { path: f, oldString: 'public void shouldBeOpen() {\n        $("body")', newString: 'public void shouldBeOpen() {\n        com.kurum.testler.support.Shell.byTestId("shell-header")' }], kit({ action: "run", page: "giris" })][n] ?? "Hazır."
-  }
+  if (metin.includes("açılış testini hazırla")) return girisYaz(n)
   const ad = /"([\w-]+)" sayfasının/.exec(metin)?.[1]
   if (!ad) return "Tamam."
   if (metin.includes("koşuda geçmedi")) return /K04/.test(metin) && /senaryo/.test(metin) ? [["read", { path: dosya(ad) }], () => yaz(dosya(ad), oz(sonuc[0]) + K3)][n] ?? "Ekledim." : "Düzeltemedim."

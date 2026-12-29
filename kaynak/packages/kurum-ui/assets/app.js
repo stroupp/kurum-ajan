@@ -11,7 +11,7 @@ import { haberKur, haberOlay, haberSorusu } from "./haber.js"
 // ---- araç kartları ----
 const ARAC = {
   read: "Dosya okuma", edit: "Dosya düzenleme", write: "Dosya yazma", patch: "Yama", shell: "Komut",
-  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", veritabani: "Veritabanı", test_kiti: "Test kiti", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza", gorsel_incele: "Görsel inceleme",
+  glob: "Dosya arama", grep: "İçerik arama", subagent: "Alt ajan", skill: "Beceri", question: "Soru", execute: "Betik", todowrite: "Yapılacaklar", veritabani: "Veritabanı", test_kiti: "Test kiti", test_otomasyonu: "Test otomasyonu", browser: "Edge", desktop: "Masaüstü", remember: "Hafıza", gorsel_incele: "Görsel inceleme",
 }
 const EYLEM = {
   edit: "Dosya değiştirmek istiyor", shell: "Komut çalıştırmak istiyor", read: "Dosya okumak istiyor",
@@ -20,8 +20,20 @@ const EYLEM = {
   desktop: "Bu uygulamayı kullanmak istiyor", desktop_critical: "Uygulamada geri alınması zor olabilecek bir işlem yapmak istiyor",
   mcp: "Bağlı bir sistemde (MCP) işlem yapmak istiyor", veritabani: "Bu test veritabanından okumak istiyor", remember: "Hafızaya not eklemek istiyor", skill: "Beceri yüklemek istiyor",
 }
+const OTOMASYON = { status: "durum", setup: "kurulum", pages: "sayfalar", start: "başlat", stop: "durdur", run_all: "hepsini koş", retry: "yeniden dene", schedule: "saat", database: "veritabanı", report: "rapor" }
+const OTOIZIN = {
+  setup: "Test otomasyonunun ayarlarını kaydetmek istiyor", pages: "Otomatize edilecek sayfaları değiştirmek istiyor", start: "Test otomasyonunu başlatmak istiyor", stop: "Test otomasyonunu durdurmak istiyor",
+  run_all: "Biten testlerin hepsini koşmak istiyor", retry: "Takılan sayfayı yeniden denemek istiyor", schedule: "Kendiliğinden başlama saatini değiştirmek istiyor", database: "Test veritabanını kaydetmek istiyor",
+}
+const KITIZIN = { run: "Arayüz testlerini koşmak istiyor", compile: "Testleri derlemek istiyor", prepare: "Test projesine kitin yardımcı sınıflarını eklemek istiyor" }
+const OZELKOMUT = "Arayüz testlerini projenin kendi komutuyla koşmak istiyor"
 const DURUM = { streaming: "hazırlanıyor", running: "çalışıyor", completed: "bitti", error: "hata" }
 const ozet = (g = {}) => String((typeof g.action === "string" && `${g.action} ${g.url ?? g.window ?? g.text ?? g.key ?? g.ref ?? ""}`) || (g.todos && `${g.todos.filter((t) => t.status === "completed").length}/${g.todos.length} tamamlandı`) || (g.note ?? g.command ?? g.path ?? g.filePath ?? g.file ?? g.pattern ?? g.description ?? g.prompt ?? g.name ?? ""))
+const KIT = { run: "koş", compile: "derle", steps: "var olan adımlar", source: "sayfanın kodu", ids: "test-id'ler", screen: "ekran", services: "servisler", check: "denetim", prepare: "hazırlık", rule: "iş kuralı", problem: "sorun bildirimi" }
+const aracOzeti = (ad, g) => {
+  const is = { test_otomasyonu: OTOMASYON, test_kiti: KIT }[ad]
+  return is ? [is[g.action] ?? "", g.page ?? g.tags ?? g.first ?? g.name ?? ""].filter(Boolean).join(": ") : ozet(g)
+}
 const satirTuru = (s) => (s[0] === "+" && !s.startsWith("+++") ? "ekle" : s[0] === "-" && !s.startsWith("---") ? "sil" : "")
 const fark = (yama) => el("pre", { class: "fark" }, yama.split("\n").map((s) => el("span", { class: satirTuru(s) }, s)))
 /** Geri alınmış parçalar ve ajana bir sonraki mesajda söylenecekler. */
@@ -84,6 +96,8 @@ function girdiGorunumu(ad, girdi) {
   if (ad === "patch") return fark(String(girdi.patch ?? girdi.patchText ?? ""))
   if (ad === "todowrite") return yapilacaklar(girdi.todos)
   if (ad === "shell") return el("pre", {}, String(girdi.command ?? ""))
+  // Ne istendiği başlıkta, ne kaydedildiği sonuçta yazar.
+  if (ad === "test_otomasyonu") return
   if (ad === "gorsel_incele") {
     const g = String(girdi.gorsel ?? "")
     return el("div", { class: "gorsel-soru" }, girdi.soru ? el("p", {}, `Soru: ${girdi.soru}`) : null, /^ek-[\w-]+\.\w+$/.test(g) ? ekranGoruntusu(g, "ek", "İncelenen görüntü") : /^(masaustu|tarayici)-\d+\.png$/.test(g) ? ekranGoruntusu(g) : el("code", {}, g))
@@ -99,7 +113,7 @@ function aracKarti(p, anahtar) {
   const kutu = el("details", { class: `arac ${s.status === "error" ? "hata" : ""}`, ...acKapa(anahtar) },
     el("summary", {},
       el("b", {}, ARAC[p.name] ?? p.name),
-      el("span", { title: ozet(girdi) }, ozet(girdi).split("\n")[0]),
+      el("span", { title: aracOzeti(p.name, girdi) }, aracOzeti(p.name, girdi).split("\n")[0]),
       dosyaAraci(p.name, girdi) ? el("button", { class: "acdugme", title: "Düzenleyicide aç", onclick: (e) => {
         e.preventDefault()
         ac(girdi.path ?? girdi.filePath, girdi.newString ? { metin: String(girdi.newString) } : girdi.offset ? { satir: girdi.offset } : undefined)
@@ -111,7 +125,70 @@ function aracKarti(p, anahtar) {
   kutu.append(...icerik)
   if (s.error) kutu.append(el("pre", {}, s.error.message ?? JSON.stringify(s.error)))
   if (metin) kutu.append(el("pre", {}, metin.length > 20000 ? metin.slice(0, 20000) + "\n… (kısaltıldı)" : metin))
+  const parolalar = s.status === "completed" ? (s.metadata?.parola ?? []) : []
+  if (parolalar.length) return el("div", { class: "aracGrubu" }, kutu, parolalar.map((x) => parolaAlani(x, anahtar)))
   return s.metadata?.ekran ? el("div", {}, kutu, ekranGoruntusu(s.metadata.ekran)) : kutu
+}
+/**
+ * Ajanın istediği parola: modele gitmez, doğrudan şifreli kasaya yazılır. Alan sohbet yeniden çizilirken de aynı öğedir;
+ * yazarken ajan yanıt verse de yazılan silinmez. Aynı parola ikinci kez istenirse alan yalnızca son istekte durur.
+ */
+const parolaAlanlari = new Map()
+function parolaAlani(p, istek) {
+  const kimlik = JSON.stringify([d.secili, p])
+  if (!parolaAlanlari.has(kimlik)) parolaAlanlari.set(kimlik, yeniParolaAlani(p))
+  const alan = parolaAlanlari.get(kimlik)
+  // Ajan aynı parolayı yeniden istediyse arada silinmiş olabilir; kayıtlı mı diye her istekte yeniden bakılır.
+  if (!alan.istekler.has(istek)) {
+    alan.istekler.add(istek)
+    alan.bak()
+  }
+  return alan.kutu
+}
+function yeniParolaAlani(p) {
+  const oturum = d.secili
+  let sira = 0
+  const girdi = el("input", { type: "password", autocomplete: "new-password", required: true, "aria-label": `${p.ad} parolası` })
+  const kutu = el("form", { autocomplete: "off", onsubmit: dene(async (e) => {
+    e.preventDefault()
+    const dugme = kutu.querySelector("button")
+    dugme.disabled = true
+    try {
+      await api("PUT", "/api/kurum/parola", { ...p, parola: girdi.value })
+    } finally {
+      dugme.disabled = false
+    }
+    sira++
+    girdi.value = ""
+    serit(`${p.ad} parolası şifreli kaydedildi. Modele gönderilmedi.`)
+    await api("POST", `/api/session/${oturum}/prompt`, { text: "Parolayı korumalı alana yazdım, kaldığın yerden devam et." })
+    tazele()
+  }) })
+  const serit = (not, degisir = true) => {
+    kutu.className = "serit"
+    kutu.replaceChildren(el("span", {}, not), ...(degisir ? [el("button", { type: "button", onclick: () => sor(not) }, "Değiştir")] : []))
+  }
+  /** `not`: "Değiştir" ile açıldıysa vazgeçince dönülecek yazı. */
+  const sor = (not) => {
+    kutu.className = "kart parola"
+    kutu.replaceChildren(
+      el("h3", {}, p.tur === "veritabani" ? `"${p.ad}" test veritabanının parolası` : `Test kullanıcısının parolası: ${p.ad}`),
+      ...(p.hesap ? [el("p", {}, p.hesap)] : []),
+      el("p", {}, "Buraya yazılan parola modele, sohbete ve dosyalara girmez; bu bilgisayarda şifreli saklanır."),
+      el("div", { class: "dugmeler" }, girdi, el("button", { class: "ana", type: "submit" }, "Kaydet ve devam et"),
+        ...(not ? [el("button", { type: "button", onclick: () => { girdi.value = ""; serit(not) } }, "Vazgeç")] : [])))
+  }
+  /** Eski bir sohbette parola çoktan girilmiş ya da istek geçersiz kalmış olabilir. */
+  const bak = async () => {
+    const no = ++sira
+    const c = await api("GET", `/api/kurum/parola?${new URLSearchParams({ tur: p.tur, ad: p.ad, klasor: p.klasor ?? "", hesap: p.hesap ?? "" })}`).catch(() => undefined)
+    if (!c || no !== sira || girdi.value) return
+    if (!c.gecerli) serit(`${p.ad} için istenen parola artık gerekmiyor: ayar sonradan değişti.`, false)
+    else if (c.kayitli) serit(`${p.ad} parolası kayıtlı.`)
+    else if (kutu.className === "serit") sor()
+  }
+  sor()
+  return { kutu, bak, istekler: new Set() }
 }
 /** Kullanıcının eklediği görüntüler mesajda [Görsel: ad] olarak durur; balonda küçük resim olarak gösterilir. */
 const GORSEL = /\[Görsel: (ek-[\w-]+\.(?:png|jpe?g|webp|gif|bmp))\]/g
@@ -185,17 +262,20 @@ function izinKarti(p) {
   const cagri = p.source?.callID ?? p.source?.id ?? p.source?.toolCallID
   const parca = d.mesajlar.flatMap((m) => m.content ?? []).find((x) => x.type === "tool" && x.id === cagri)
   const girdi = parca && typeof parca.state.input === "object" ? parca.state.input : undefined
-  const ayrinti = girdi ? girdiGorunumu(parca.name, girdi) : typeof p.metadata?.diff === "string" ? fark(p.metadata.diff) : null
-  const ayni = parca?.name === "shell" && p.resources.length === 1 && p.resources[0] === girdi?.command
+  const ayrinti = Array.isArray(p.metadata?.ayar) && p.metadata.ayar.length
+    ? el("table", { class: "kayit duz" }, el("tbody", {}, p.metadata.ayar.map(([ad, deger]) => el("tr", {}, el("th", { scope: "row" }, ad), el("td", {}, deger)))))
+    : girdi ? girdiGorunumu(parca.name, girdi) : typeof p.metadata?.diff === "string" ? fark(p.metadata.diff) : null
+  const [is] = p.resources[0]?.split(" ") ?? []
+  const ayni = ["test_otomasyonu", "test_kiti", "test_kiti_ozel"].includes(p.action) || parca?.name === "shell" && p.resources.length === 1 && p.resources[0] === girdi?.command
   return el("div", { class: "kart", role: "group" },
-    el("h3", {}, EYLEM[p.action] ?? `${p.action} için izin istiyor`),
+    el("h3", {}, (p.action === "test_otomasyonu" && OTOIZIN[is]) || (p.action === "test_kiti" && KITIZIN[is]) || (p.action === "test_kiti_ozel" && (KITIZIN[p.resources[0]] ?? OZELKOMUT)) || EYLEM[p.action] || `${p.action} için izin istiyor`),
     ayni ? null : el("pre", {}, p.resources.join("\n")),
     ayrinti,
     el("div", { class: "dugmeler" },
       el("button", { class: "ana", onclick: yanit("once") }, "İzin ver"),
       p.save?.length ? el("button", { onclick: yanit("always") }, "Bu tür için hep izin ver") : null,
       el("button", { class: "tehlike", onclick: yanit("reject") }, "Reddet")),
-    p.save?.length ? el("small", {}, `“Hep izin ver” şunu kapsar: ${p.save.join(", ")}`) : null)
+    p.save?.length ? el("small", {}, `“Hep izin ver” şunu kapsar: ${p.action === "test_otomasyonu" ? `${OTOMASYON[is] ?? is} (yalnızca bu test projesinde)` : p.action === "test_kiti" ? "bu projenin testlerini derlemek ve koşmak; test kodu ve derleme dosyaları bilgisayarınızda çalışır" : p.action === "test_kiti_ozel" ? "yalnızca yukarıda yazan komut" : p.save.join(", ")}`) : null)
 }
 function formKarti(f) {
   const kart = el("form", { class: "kart" }, el("h3", {}, f.title))
@@ -537,7 +617,7 @@ function sohbetCiz() {
       ? ["Önce bir LLM ekleyin", "Banka içi modelin adresini girin; bağlantıyı ve araç çağırmayı burada test edebilirsiniz.", el("button", { class: "ana", onclick: ayarAc }, "LLM ekle")]
       : !d.klasor
         ? ["Proje klasörünü seçin", "Ajan yalnızca seçtiğiniz klasörde çalışır, dışına çıkmak için izin ister.", el("button", { class: "ana", onclick: () => klasorAc() }, "Klasör seç")]
-        : ["Ne üzerinde çalışalım?", "Örneğin: “Bu projenin yapısını açıkla” veya “Şu hatayı bul ve düzelt”."]
+        : ["Ne üzerinde çalışalım?", "Örneğin: “Bu projenin yapısını açıkla”, “Şu hatayı bul ve düzelt” ya da “Test otomasyonunu kur”."]
     icerik.push(el("div", { class: "bos" }, el("h2", {}, adim[0]), el("p", {}, adim[1]), adim[2]))
   }
   icerik.push(...izinler.map(izinKarti), ...formlar.map(formKarti))
@@ -546,7 +626,10 @@ function sohbetCiz() {
     icerik.push(el("div", { class: "kullanici bekleyen" }, b.payload.text, el("small", {}, "Sırada; ajan bir sonraki adımda okuyacak"),
       el("button", { class: "gerial", onclick: dene(async () => { await api("DELETE", `/api/session/${b.sessionID}/inbox/${b.id}`); tazele() }) }, "Vazgeç")))
   if (calisiyor && !izinler.length && !formlar.length) icerik.push(el("p", { class: "dusunce" }, "Çalışıyor…"))
+  // Yazılmakta olan korumalı alan yeni çizimde de durur; odağı da geri verilir.
+  const odak = document.activeElement?.closest?.("form.parola") ? document.activeElement : null
   $("#akis").replaceChildren(...icerik)
+  if (odak?.isConnected) odak.focus()
   // Yeni bir onay veya soru beklerken kullanıcı yukarıda olsa da kart gösterilir.
   const bekleyenler = [...izinler, ...formlar].map((x) => x.id).join()
   altta = dipte || (bekleyenler !== "" && bekleyenler !== sonBekleyen)
@@ -792,6 +875,12 @@ async function baslat() {
   $("#otomasyon").onclick = () => (d.sayfa === "otomasyon" ? sohbeteDon() : otomasyonAc())
   otomasyonKur({
     donus: sohbeteDon, oturumAc, klasorSec, farkGorunumu: fark,
+    sohbettenKur: () => {
+      if (!seciliModel()) return bildir("Önce Ayarlar'dan bir LLM ekleyin.")
+      yeniSohbet()
+      d.taslak = $("#girdi").value = "/test-kur"
+      gonder()
+    },
   })
   aktarKur({ aracAdi: (ad) => ARAC[ad] ?? ad, ozet })
   kur()
