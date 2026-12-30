@@ -24,6 +24,7 @@ import path from "node:path"
 import { ServerAuth } from "@opencode/server/auth"
 import { Redacted } from "effect"
 import { MODES, gozSablonu, modeAllowed, modeOf, permissions, template, type Mode } from "./defaults"
+import { Dallar } from "./dallar"
 import { extensionFolder } from "./extension"
 import { Haber } from "./haber"
 import { KullanimRaporu } from "./kullanim"
@@ -689,9 +690,17 @@ export function handler(options: { readonly password: string }) {
             case "GET ara":
               return reply(await ProjectFiles.search(q("klasor"), q("q"), { regex: q("regex") === "1", buyuk: q("buyuk") === "1", kelime: q("kelime") === "1", glob: q("glob") }))
             case "GET git":
-              return reply(await ProjectFiles.gitState(q("klasor")))
+              return reply(await Dallar.durum(q("klasor")))
+            case "GET dallar":
+              return reply(await Dallar.liste(q("klasor")))
+            case "POST dal":
+              return reply(await Dallar.islem(body))
+            case "GET gecmis":
+              return reply(await Dallar.gecmis(q("klasor"), Number(q("atla"))))
+            case "GET commit":
+              return reply(await Dallar.commit(q("klasor"), q("no")))
             case "GET commitli":
-              return reply(await ProjectFiles.committed(q("klasor"), q("yol")))
+              return reply(await ProjectFiles.committed(q("klasor"), q("yol"), q("no") || undefined))
             case "POST commit":
               return reply(await ProjectFiles.commit(String(body.klasor), Array.isArray(body.dosyalar) ? body.dosyalar.map(String) : [], String(body.mesaj ?? "")))
             case "GET kullanim":

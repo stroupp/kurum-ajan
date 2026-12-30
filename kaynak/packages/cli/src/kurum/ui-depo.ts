@@ -63,13 +63,43 @@ async function kaynak(p: Kit.Proje) {
   return { url, alt }
 }
 
-/** Kaynak kodu yalnızca iç ağdaki bir depodan alınır ve oraya gönderilir. */
-export async function adresDenetle(url: string) {
+const cozulmus = (url: string) => {
+  try {
+    return decodeURIComponent(url).replace(/\\/g, "/")
+  } catch {
+    return url.replace(/\\/g, "/")
+  }
+}
+/** Depo adresindeki sunucu; bu bilgisayardaki bir klasörse yoktur. */
+export function sunucu(url: string) {
+  const text = cozulmus(url)
+  if (/^(?:file:|\/\/)/i.test(text)) {
+    // file:///C:/depo yereldir; //sunucu/…, file://sunucu/… ve file:////sunucu/… ağ paylaşımıdır.
+    const yol = text.replace(/^file:/i, "").replace(/^\/+/, "")
+    return /^[a-z]:(?:\/|$)/i.test(yol) ? undefined : yol.split("/")[0]
+  }
   const parsed = URL.parse(url)
-  if (parsed?.password) throw new Error("Depo adresinde parola olmasın; Git kendi kayıtlı girişinizi kullanır.")
-  const host = parsed && /^(https?|ssh):$/.test(parsed.protocol) ? parsed.hostname : /^(?:[\w.-]+@)?([\w.-]+):(?!\/\/)/.exec(url)?.[1]
-  if (!host) throw new Error("Depo adresi https://, ssh:// ya da git@sunucu: ile başlamalı.")
-  await Egress.resolveAllowed(host)
+  if (parsed && /^(https?|ssh):$/.test(parsed.protocol)) return parsed.hostname
+  return /^(?:[\w.-]+@)?([\w.-]{2,}):(?!\/\/)/.exec(url)?.[1]
+}
+/** Adresin ekranda gösterilen hali; kullanıcı adı ve parola yazılmaz. */
+export function gorunen(url: string) {
+  const parsed = URL.parse(url)
+  const text = parsed && /^(https?|ssh):$/.test(parsed.protocol) ? parsed.hostname + parsed.pathname : sunucu(url) ? url.replace(/^[^@/]*@/, "").replace(/^([\w.-]{2,}):/, "$1/") : cozulmus(url).split("/").findLast(Boolean)!
+  return text.replace(/\/+$/, "").replace(/\.git$/, "")
+}
+
+/** Kaynak kodu yalnızca bu bilgisayardaki ya da iç ağdaki bir depodan alınır ve oraya gönderilir. */
+export async function sunucuDenetle(url: string, klasor: string) {
+  const host = sunucu(url)
+  if (host) return void (await Egress.resolveAllowed(host))
+  if (!/^file:/i.test(url) && !fs.existsSync(path.resolve(klasor, url))) throw new Error("Depo adresi https://, ssh:// ya da git@sunucu: ile başlamalı.")
+}
+
+export async function adresDenetle(url: string) {
+  if (URL.parse(url)?.password) throw new Error("Depo adresinde parola olmasın; Git kendi kayıtlı girişinizi kullanır.")
+  if (!sunucu(url)) throw new Error("Depo adresi https://, ssh:// ya da git@sunucu: ile başlamalı.")
+  await sunucuDenetle(url, "")
 }
 
 const uzakDal = (p: Kit.Proje) => `refs/remotes/origin/${p.ortam.dal}`

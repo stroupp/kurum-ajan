@@ -29,10 +29,12 @@ Kurum içi, OpenAI uyumlu bir LLM ile çalışan kodlama ajanı. OpenCode 2.6.6'
   bir güvence değildir.
 - **Test otomasyonu** yalnızca kullanıcı başlatınca çalışır. UI deposuna, kullanıcının **Bitbucket'a gönder** onayıyla ve yalnızca
   `otomasyon/test-id-<modül>` adlı dalı gönderir; o dalda test-id dışında değişiklik olamaz. Testler için projenin Maven'ı ve görünmez bir tarayıcı çalışır.
+- **Git:** dal değiştirme, birleştirme, çekme ve gönderme yalnızca kullanıcının düğmesiyle yapılır; gidecek commit'ler önce gösterilir. Ana dallara
+  gönderilmez, zorla gönderme yoktur. Uzak depo özel ağda değilse bağlanılmaz. Ajanın `git push` komutu her izin düzeyinde engellenir.
 - **Test veritabanı** yalnızca kullanıcı eklerse okunur: tek bir SELECT, salt okunur bağlantı, yalnızca kurum ağındaki adres. Parola VS Code'un
   gizli kasasında durur, modele gitmez.
 - **Bildirim:** iş bitince ya da ajan onay beklerken VS Code'un kendi bildirimi gösterilir; içeriği sohbetin adıdır.
-- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM, MCP, test ortamı, test veritabanı ve Git adreslerine. Telemetri, güncelleme denetimi ve dış model
+- **Nereye bağlanır?** Yalnızca kullanıcının girdiği ve özel ağa çözülen LLM, MCP, test ortamı, test veritabanı ve Git adresleriyle açık projenin özel ağdaki uzak deposuna. Telemetri, güncelleme denetimi ve dış model
   listesi yoktur. Ajanın çalıştırdığı bir program vekil ayarına uymazsa bu kilidin dışında kalır; kesin güvence ağ güvenlik duvarıdır.
 - **Anahtar** VS Code'un gizli kasasında saklanır. Sohbetler, okunan dosya parçaları ve denetim kaydı VS Code'un bu eklentiye ayırdığı veri
   klasöründe şifresiz durur.

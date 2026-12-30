@@ -1,6 +1,6 @@
 {
   "name": "kurum-ajan",
-  "version": "2.6.6-kurum.10",
+  "version": "2.6.6-kurum.11",
   "description": "Kurum içi LLM ile çalışan kodlama ve test otomasyonu ajanı",
   "license": "MIT",
   "homepage": "https://github.com/stroupp/kurum-ajan",

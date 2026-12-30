@@ -14,6 +14,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
+import { GitKomut } from "./git-komut.js"
 import { JavaTool } from "./java-tool.js"
 import { Kit } from "./kit.js"
 
@@ -72,6 +73,7 @@ export const Plugin = define({
 
     yield* ctx.shell.hook("create.before", (event) =>
       Effect.gen(function* () {
+        yield* Effect.promise(() => GitKomut.ortam(event.env, event.cwd))
         if (!Settings.get().komutAgi) return
         const url = `http://127.0.0.1:${yield* Effect.promise(() => GuardProxy.port())}`
         // Vekil ayarına uyan araçlar (curl, git, npm, pip, dotnet) yalnızca iç ağa çıkabilir.

@@ -234,6 +234,9 @@ function yaz(s: Surucu, metin: string) {
   if (s.gunluk.length > 200) s.gunluk.splice(0, s.gunluk.length - 200)
 }
 
+/** Sürücünün şu an yazdığı klasörler; Git paneli bu depolarda dal değiştirmez. */
+export const calisanKlasorler = () => [...suruculer.values()].flatMap((s) => (s.calisiyor ? [s.proje.test, ...(s.proje.mod === "lokal" ? [s.proje.ui] : [])] : []))
+
 /** Düzeltilmeden hiçbir sayfanın ilerleyemeyeceği sorun: sayfa suçlanmaz, sürücü durur. */
 class Dur extends Error {}
 /** Kendiliğinden düzelebilecek sorun (ortam kapalı, model yanıt vermiyor): sürücü bekleyip yeniden dener. */

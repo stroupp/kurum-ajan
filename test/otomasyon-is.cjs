@@ -207,7 +207,8 @@ async function topluBolumu() {
 
   console.log("== gecenin bitişi")
   kes(vite); await zaman(SA(0), SA(4 * DK)); x = await bekle((y) => y.surucu.gece, 45); await islem("durdur"); await bekle(durunca, 20); await sl(17000); x = await durum(); ok("durdurulan gece kendiliğinden yeniden başlamadı", !x.surucu.calisiyor && x.surucu.not === "Durduruldu.", x.surucu)
-  await zaman(SA(0), SA(75000)); x = await bekle((y) => y.surucu.gece, 45); ok("yeni pencerede yeniden başladı", x.surucu.gece, x.surucu); x = await bekle(durunca, 90); ok("saati gelince durdu", x.surucu.not === "Gece çalışmasının süresi doldu." && !x.surucu.hata && x.plan.gece.not === x.surucu.not, x.surucu)
+  // Pencere dakika başında biter. 20 saniyeden kısa süren iş haber vermediği için bitişe en az 50 saniye bırakılır.
+  await zaman(SA(0), SA(50000 + 59999)); x = await bekle((y) => y.surucu.gece, 45); ok("yeni pencerede yeniden başladı", x.surucu.gece, x.surucu); x = await bekle(durunca, 125); ok("saati gelince durdu", x.surucu.not === "Gece çalışmasının süresi doldu." && !x.surucu.hata && x.plan.gece.not === x.surucu.not, x.surucu)
   const h = (await api("GET", "/api/kurum/haber?son=0")).v, ilkSorgu = (await api("GET", "/api/kurum/haber")).v; ok("haberler sırada, açılışta eskiler yağmıyor", h.haberler.some((y) => y.baslik === "Gece çalışması bitti") && h.haberler.every((y) => y.klasor === TEST) && h.son === h.haberler.at(-1).id && ilkSorgu.haberler.length === 0 && ilkSorgu.son === h.son, h)
 }
 ;(async () => {

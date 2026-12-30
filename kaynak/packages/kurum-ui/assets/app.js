@@ -27,6 +27,13 @@ const OTOIZIN = {
 }
 const KITIZIN = { run: "Arayüz testlerini koşmak istiyor", compile: "Testleri derlemek istiyor", prepare: "Test projesine kitin yardımcı sınıflarını eklemek istiyor" }
 const OZELKOMUT = "Arayüz testlerini projenin kendi komutuyla koşmak istiyor"
+/** Sormadan çalışan bir komutun ayrıca sorulan biçimleri (core/src/kurum/git-komut.ts): neden sorulduğu ve "hep izin ver"in kapsamı. */
+const EK = {
+  "[dal değişikliği]": ["Bu komut dal açar, siler, taşır ya da adını değiştirir.", "dal açma, silme ve adını değiştirme"],
+  "[dosyaya yazma]": ["Bu komut çıktısını bir dosyaya yazar; dosya varsa üstüne yazılır.", "bu tür komutların çıktısını dosyaya yazma"],
+  "[proje dışı]": ["Bu komut proje klasörünün dışına bakıyor.", "bu tür komutlarla proje dışına bakma"],
+}
+const ekTuru = (kaynak) => EK[/^\[[^\]]+\]/.exec(kaynak)?.[0]]
 const DURUM = { streaming: "hazırlanıyor", running: "çalışıyor", completed: "bitti", error: "hata" }
 const ozet = (g = {}) => String((typeof g.action === "string" && `${g.action} ${g.url ?? g.window ?? g.text ?? g.key ?? g.ref ?? ""}`) || (g.todos && `${g.todos.filter((t) => t.status === "completed").length}/${g.todos.length} tamamlandı`) || (g.note ?? g.command ?? g.path ?? g.filePath ?? g.file ?? g.pattern ?? g.description ?? g.prompt ?? g.name ?? ""))
 const KIT = { run: "koş", compile: "derle", steps: "var olan adımlar", source: "sayfanın kodu", ids: "test-id'ler", screen: "ekran", services: "servisler", check: "denetim", prepare: "hazırlık", rule: "iş kuralı", problem: "sorun bildirimi" }
@@ -266,16 +273,19 @@ function izinKarti(p) {
     ? el("table", { class: "kayit duz" }, el("tbody", {}, p.metadata.ayar.map(([ad, deger]) => el("tr", {}, el("th", { scope: "row" }, ad), el("td", {}, deger)))))
     : girdi ? girdiGorunumu(parca.name, girdi) : typeof p.metadata?.diff === "string" ? fark(p.metadata.diff) : null
   const [is] = p.resources[0]?.split(" ") ?? []
-  const ayni = ["test_otomasyonu", "test_kiti", "test_kiti_ozel"].includes(p.action) || parca?.name === "shell" && p.resources.length === 1 && p.resources[0] === girdi?.command
+  const notlar = p.action === "shell" ? p.resources.flatMap((x) => ekTuru(x)?.[0] ?? []) : []
+  const kaynaklar = notlar.length ? p.resources.filter((x) => !ekTuru(x)) : p.resources
+  const ayni = ["test_otomasyonu", "test_kiti", "test_kiti_ozel"].includes(p.action) || parca?.name === "shell" && kaynaklar.length === 1 && kaynaklar[0] === girdi?.command
   return el("div", { class: "kart", role: "group" },
     el("h3", {}, (p.action === "test_otomasyonu" && OTOIZIN[is]) || (p.action === "test_kiti" && KITIZIN[is]) || (p.action === "test_kiti_ozel" && (KITIZIN[p.resources[0]] ?? OZELKOMUT)) || EYLEM[p.action] || `${p.action} için izin istiyor`),
-    ayni ? null : el("pre", {}, p.resources.join("\n")),
+    ayni ? null : el("pre", {}, kaynaklar.join("\n")),
     ayrinti,
+    ...[...new Set(notlar)].map((x) => el("p", { class: "izinNotu" }, x)),
     el("div", { class: "dugmeler" },
       el("button", { class: "ana", onclick: yanit("once") }, "İzin ver"),
       p.save?.length ? el("button", { onclick: yanit("always") }, "Bu tür için hep izin ver") : null,
       el("button", { class: "tehlike", onclick: yanit("reject") }, "Reddet")),
-    p.save?.length ? el("small", {}, `“Hep izin ver” şunu kapsar: ${p.action === "test_otomasyonu" ? `${OTOMASYON[is] ?? is} (yalnızca bu test projesinde)` : p.action === "test_kiti" ? "bu projenin testlerini derlemek ve koşmak; test kodu ve derleme dosyaları bilgisayarınızda çalışır" : p.action === "test_kiti_ozel" ? "yalnızca yukarıda yazan komut" : p.save.join(", ")}`) : null)
+    p.save?.length ? el("small", {}, `“Hep izin ver” şunu kapsar: ${p.action === "test_otomasyonu" ? `${OTOMASYON[is] ?? is} (yalnızca bu test projesinde)` : p.action === "test_kiti" ? "bu projenin testlerini derlemek ve koşmak; test kodu ve derleme dosyaları bilgisayarınızda çalışır" : p.action === "test_kiti_ozel" ? "yalnızca yukarıda yazan komut" : p.save.map((x) => ekTuru(x)?.[1] ?? x).join(", ")}`) : null)
 }
 function formKarti(f) {
   const kart = el("form", { class: "kart" }, el("h3", {}, f.title))

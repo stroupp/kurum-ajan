@@ -1,8 +1,10 @@
 export * as ShellPermissions from "./permissions.js"
 
+import { ToolFailure } from "@opencode/ai/effect"
 import { Global } from "@opencode/util/global"
 import { Effect, Result, Schema } from "effect"
 import { FileAccess } from "../file-access.js"
+import { GitKomut } from "../kurum/git-komut.js"
 import { PermissionPolicy } from "../permission/policy.js"
 import { ShellParse } from "./parse.js"
 
@@ -44,6 +46,18 @@ export const requests = Effect.fnUntraced(function* <E>(
     ]
   }
   const parsed = scanned.success
+  const git = GitKomut.denetle(input.command, input.program)
+  if (git.gonderir) return yield* new ToolFailure({ message: GitKomut.GONDEREMEZ })
+  // A path that cannot be resolved counts as outside the project.
+  const outside = yield* Effect.filter(git.bakilanlar, (item) =>
+    item.kesin
+      ? Effect.succeed(true)
+      : Effect.forEach(item.yollar, (path) => access.resolve({ path, base: input.target, kind: "directory" })).pipe(
+          Effect.map((targets) => targets.some((target) => target.externalDirectory !== undefined)),
+          Effect.orElseSucceed(() => true),
+        ),
+  )
+  const extra = [...git.ekler, ...outside.map((item) => GitKomut.disari(item.resource))]
   // Directory arguments are relative to the command's working directory on the same machine.
   const directories = yield* Effect.forEach(parsed.directories, (directory) =>
     access.resolve({ path: directory, base: input.target, kind: "directory" }),
@@ -53,8 +67,8 @@ export const requests = Effect.fnUntraced(function* <E>(
     parsed.commands.length > 0 || input.once
       ? {
           action: "shell",
-          resources: parsed.commands.length > 0 ? parsed.commands.map((command) => command.resource) : [input.command],
-          save: parsed.commands.map((command) => command.save),
+          resources: parsed.commands.length > 0 ? [...parsed.commands, ...extra].map((command) => command.resource) : [input.command],
+          save: [...parsed.commands, ...extra].map((command) => command.save),
         }
       : undefined
   return [external, command].flatMap((request) =>

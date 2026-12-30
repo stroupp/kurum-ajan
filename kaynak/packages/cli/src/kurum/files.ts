@@ -322,9 +322,9 @@ export function search(root: string, query: string, options: { readonly regex: b
 }
 
 // fsmonitor: hazır .git klasörüyle gelen bir proje, yalnızca açılınca kendi komutunu çalıştırabilirdi.
-const git = (root: string, args: string[], input?: string) =>
+const git = (root: string, args: string[], input?: string, timeout = 60_000) =>
   new Promise<Buffer>((resolve, reject) => {
-    const child = execFile("git", ["-c", "core.quotepath=false", "-c", "core.fsmonitor=false", ...args], { cwd: root, windowsHide: true, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout, stderr) =>
+    const child = execFile("git", ["-c", "core.quotepath=false", "-c", "core.fsmonitor=false", ...args], { cwd: root, windowsHide: true, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, timeout }, (error, stdout, stderr) =>
       error
         ? reject(new FileError((error as NodeJS.ErrnoException).code === "ENOENT" ? "Git bulunamadı." : stderr.toString("utf8").trim() || stdout.toString("utf8").trim() || error.message))
         : resolve(stdout),
@@ -332,42 +332,51 @@ const git = (root: string, args: string[], input?: string) =>
     if (input !== undefined) child.stdin?.end(input)
   })
 
-/** Fark görünümünün sol tarafı: dosyanın son commit'teki hali. */
-export async function committed(root: string, relative: string) {
+/** Fark görünümü için dosyanın bir commit'teki hali; o commit'te yoksa boştur. */
+export async function committed(root: string, relative: string, no = "HEAD") {
+  if (!/^(?:HEAD|[0-9a-f]{7,64})$/.test(no)) throw new FileError("Commit numarası geçersiz.")
   inside(root, relative)
-  try {
-    return { metin: decode(await git(root, ["show", `HEAD:./${relative.replace(/\\/g, "/")}`])).text }
-  } catch {
-    return { metin: "" }
-  }
+  const bytes = await git(root, ["show", `${no}:./${relative.replace(/\\/g, "/")}`]).catch(() => Buffer.alloc(0))
+  if (no !== "HEAD" && (bytes.length > LIMIT || bytes.subarray(0, 8000).includes(0))) throw new FileError(`${path.basename(relative)} düzenleyicide gösterilemiyor: metin dosyası değil ya da çok büyük.`)
+  return { metin: decode(bytes).text }
 }
 
+/** İki tarafın da dokunduğu, çözülmemiş dosyalar. */
+const CATISMA = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"])
 export async function gitState(root: string) {
   if (!root || !fs.existsSync(root)) throw new FileError("Önce bir proje klasörü seçin.")
-  const output = await git(root, ["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all", "--no-renames", "--", "."]).then(
+  const output = await git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all", "--no-renames", "--", "."]).then(
     (value) => value.toString("utf8"),
     (error: Error) => {
       if (/not a git repository/i.test(error.message)) return
       throw error
     },
   )
-  if (output === undefined) return { depo: false, dal: "", dosyalar: [] }
+  if (output === undefined) return { depo: false, dal: "", dosyalar: [], uzak: "", onde: 0, geride: 0, kopuk: false }
   const prefix = (await git(root, ["rev-parse", "--show-prefix"])).toString("utf8").trim()
   const lines = output.split("\0").filter(Boolean)
+  // "main...origin/main [ahead 1, behind 2]", "No commits yet on main" ya da "HEAD (no branch)"
   const head = lines[0]?.startsWith("## ") ? lines.shift()!.slice(3) : ""
+  const [, dal = "", uzak = "", iz = ""] = /^(?:No commits yet on )?(.+?)(?:\.\.\.(\S+))?(?: \[(.+)\])?$/.exec(head) ?? []
   return {
     depo: true,
-    dal: head.replace(/^No commits yet on /, "").split("...")[0]!,
+    dal: dal === "HEAD (no branch)" ? "" : dal,
+    uzak,
+    onde: Number(/ahead (\d+)/.exec(iz)?.[1] ?? 0),
+    geride: Number(/behind (\d+)/.exec(iz)?.[1] ?? 0),
+    kopuk: iz === "gone",
     dosyalar: lines.slice(0, 2000).map((line) => {
       const code = line.slice(0, 2)
       const file = line.slice(3)
-      return { dosya: prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file, durum: code === "??" || code.includes("A") ? "yeni" : code.includes("D") ? "silindi" : code.includes("U") ? "catisma" : "degisti" }
+      return { dosya: prefix && file.startsWith(prefix) ? file.slice(prefix.length) : file, durum: CATISMA.has(code) ? "catisma" : code === "??" || code.includes("A") ? "yeni" : code.includes("D") ? "silindi" : "degisti" }
     }),
   }
 }
 
 /** Yalnızca seçilen dosyaları commit eder; önceden hazırlanmış başka dosyalar commit'e karışmaz. */
 const DAL = "otomasyon/testler"
+/** Herkesin beslendiği ya da ortama çıkan dallar: uygulama bunlara otomatik commit atmaz, bunları göndermez ve silmez. */
+export const anaDal = (ad: string) => /^(?:main|master|trunk|dev|develop|development|test|uat|staging|preprod|prod|production|live|releases?(?:\/.*|[_-]?(?:v?\d|candidate|rc\d*\b).*)?)$/i.test(ad)
 /**
  * Otomatik commit'ler ana dallara düşmesin: uzak deposu olan projede böyle bir daldaysa yerel yeni bir dala geçer.
  * Dal her zaman bulunulan commit'ten açılır, bu yüzden hiçbir dosya değişmez.
@@ -375,7 +384,7 @@ const DAL = "otomasyon/testler"
 export async function testBranch(root: string) {
   const text = async (...args: string[]) => (await git(root, args)).toString("utf8").trim()
   const current = await text("branch", "--show-current")
-  if (!/^(main|master|dev|develop|development|test|uat|prod|production|release.*)$/i.test(current) || !(await text("remote"))) return
+  if (!anaDal(current) || !(await text("remote"))) return
   const names = (await text("branch", "--format=%(refname:short)", "--list", `${DAL}*`)).split(/\r?\n/)
   let name = DAL
   for (let i = 2; names.includes(name); i++) name = `${DAL}-${i}`
@@ -385,13 +394,37 @@ export async function testBranch(root: string) {
 
 export const init = (root: string) => git(root, ["init", "-q", "-b", "main"])
 
+/** Çakışma işaretleri; yalnızca üçü birlikteyse sayılır. */
+const ISARET = /^<{7}(?: .*)?\r?$[\s\S]*?^={7}\r?$[\s\S]*?^>{7}(?: .*)?\r?$/m
+/** İçinde çakışma işareti kalmış dosya commit edilmez. */
+export function isaretsiz(root: string, files: readonly string[]) {
+  const left = files.filter((file) => {
+    const target = path.join(root, file)
+    return fs.existsSync(target) && fs.statSync(target).isFile() && ISARET.test(fs.readFileSync(target, "latin1"))
+  })
+  if (left.length) throw new FileError(`Şu dosyalarda çakışma işaretleri (<<<<<<<) duruyor: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ` ve ${left.length - 5} dosya daha` : ""}`)
+}
+
 export async function commit(root: string, files: readonly string[], message: string) {
   if (!message.trim()) throw new FileError("Commit mesajı yazın.")
   if (files.length === 0) throw new FileError("En az bir dosya seçin.")
   for (const file of files) inside(root, file)
+  const open = (await git(root, ["diff", "--name-only", "--relative", "--diff-filter=U", "-z"])).toString("utf8").split("\0")
+  isaretsiz(root, files.filter((file) => open.includes(file)))
   const list = files.join("\0")
-  await git(root, ["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], list)
-  await git(root, ["commit", "--only", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"], list)
+  // Süre sınırı yok: commit kancası uzun sürebilir, yarıda öldürülen git ise depoyu kilitli bırakır.
+  await git(root, ["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], list, 0)
+  await git(root, ["commit", "--only", "-m", message, "--pathspec-from-file=-", "--pathspec-file-nul"], list, 0).catch(async (error: Error) => {
+    if (/will not add file alias/i.test(error.message)) {
+      // Yalnızca büyük/küçük harfi değişen ad ("git mv") seçilerek commit edilemez. Hazırlanmış başka dosya yoksa dizinin tamamı zaten seçilenlerdir.
+      const secilen = new Set(files.map((file) => file.replace(/\\/g, "/").toLowerCase()))
+      const hazir = async (...ek: string[]) => (await git(root, ["diff", "--cached", "--name-only", "--no-renames", "-z", ...ek])).toString("utf8").split("\0").filter(Boolean)
+      const burada = await hazir("--relative")
+      if (burada.length < (await hazir()).length || burada.some((file) => !secilen.has(file.toLowerCase()))) throw new FileError("Yalnızca büyük/küçük harfi değişen dosya adı, hazırlanmış (staged) başka dosyalar varken ayrı commit edilemiyor. Onları da seçin ya da hazırlıktan çıkarın.")
+      return git(root, ["commit", "-m", message], undefined, 0)
+    }
+    throw /nothing (?:added )?to commit|no changes added/i.test(error.message) ? new FileError("Seçilen dosyalarda son commit'e göre fark kalmadı; commit edilecek bir şey yok.") : error
+  })
   return { commit: (await git(root, ["log", "-1", "--format=%h %s"])).toString("utf8").trim() }
 }
 
@@ -401,6 +434,7 @@ export async function restore(root: string, relative: string) {
   const { dosyalar } = await gitState(root)
   const state = dosyalar.find((item) => item.dosya === relative)
   if (!state) throw new FileError("Bu dosyada değişiklik yok.")
+  if (state.durum === "catisma") throw new FileError("Çakışan dosya tek başına geri döndürülemez. Çakışmayı çözün ya da birleştirmeden vazgeçin.")
   if (state.durum === "yeni") return change(root, "sil", relative, "")
   let cop: string | undefined
   if (fs.existsSync(file)) {

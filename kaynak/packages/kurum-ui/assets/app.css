@@ -52,6 +52,7 @@ details.arac pre{margin:0 12px 12px}
 .kart>*{min-width:0}
 .kart h3{margin:0;font-size:15px}
 .kart p,.kart pre{margin:0}
+.kart .izinNotu{border-left:3px solid var(--uyari);padding-left:9px}
 .dugmeler{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hata-kutu{border:1px solid var(--kotu);border-radius:8px;padding:9px 13px;color:var(--kotu);overflow-wrap:anywhere}
 .bos{margin:12vh auto 0;max-width:560px;text-align:center;color:var(--soluk)}
@@ -336,3 +337,54 @@ iframe.rapor.uzun{height:calc(100vh - 250px);min-height:420px;margin-top:12px}
 .kart.parola p{margin:0}
 .kart table.kayit th{font-weight:600;white-space:nowrap;padding-right:16px;vertical-align:top}
 .kart table.kayit td{overflow-wrap:anywhere}
+
+/* Git paneli: dal bölümü */
+#dalKutu{display:grid;gap:7px}
+#dalKutu small{color:var(--soluk)}
+#dalKutu p{margin:0;font-size:13px}
+.dal{display:flex;align-items:center;gap:7px;width:100%;text-align:left;font-weight:600;padding:6px 10px}
+.dal span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dal i{flex:none;display:flex;font-style:normal;color:var(--soluk)}
+.dal svg{fill:none;stroke:currentColor;stroke-width:1.8}
+.dalDugme{display:flex;flex-wrap:wrap;gap:6px}
+.dalDugme button,.dalBilgi button,.dalOge>button:not(.ad){padding:3px 10px;font-size:13px}
+.dalBilgi{display:grid;gap:5px;justify-items:start;font-size:13px;border-left:3px solid var(--iyi);padding:2px 0 2px 9px;overflow-wrap:anywhere}
+.dalBilgi.hata{border-color:var(--kotu)}
+.dalKart{display:grid;gap:8px;border:1px solid var(--cizgi);border-radius:8px;background:var(--yuzey);padding:9px 11px;font-size:13px}
+
+/* dal penceresi */
+dialog .soruIci{display:grid;gap:14px}
+.yeniDal{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0 6px;min-height:34px}
+.yeniDal p{margin:0}
+.yeniDal button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yeniDal select{border:1px solid var(--cizgi);background:var(--yuzey);border-radius:7px;padding:6px 8px;max-width:260px}
+.dalListe{max-height:48vh;overflow:auto;border-block:1px solid var(--cizgi);margin:0 0 12px;padding-bottom:6px}
+.dalListe h3{font-size:12.5px;font-weight:600;color:var(--soluk);margin:10px 8px 4px}
+.dalListe p{margin:6px 8px}
+.dalOge{display:flex;align-items:center;gap:6px;padding-right:4px;border-radius:7px}
+.dalOge:hover{background:var(--vurgu-acik)}
+.dalOge .ad{flex:1;min-width:0;display:grid;border:0;background:none;text-align:left;padding:5px 8px}
+.dalOge .ad:disabled{opacity:1}
+.dalOge .ad b,.dalOge .ad small,.commitOge .ad span,.commitOge .ad small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dalOge .ad small,.commitOge .ad small,.commitIci small{color:var(--soluk)}
+.dalOge .ad:focus-visible,.commitOge button:focus-visible{outline-offset:-2px}
+dialog ul.gidecek{height:auto;max-height:210px;margin:0;padding:7px 10px;font-size:13px;overflow-wrap:anywhere}
+
+/* geçmiş */
+/* Geçmiş açıkken değişiklik listesi görünür kalır; pencere kısaysa önce geçmiş daralır. */
+.panel[data-panel=git]{overflow:hidden auto;margin:0 -14px;padding:0 14px}
+.panel[data-panel=git] #gitListe{min-height:84px}
+#gecmis{flex:0 1 auto;min-height:35px;max-height:50%;overflow:auto;margin:0 -14px;border-top:1px solid var(--cizgi)}
+#gecmis[open]{min-height:130px}
+#gecmis summary{position:sticky;top:0;background:var(--yan);padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer}
+#gecmisListe>p{margin:4px 14px;font-size:13px}
+.commitOge .ad{display:grid;width:100%;border:0;border-radius:0;background:none;text-align:left;padding:4px 14px;font-size:13px;line-height:1.4}
+.commitOge .ad:hover,.commitIci .dosya:hover:not(:disabled){background:var(--vurgu-acik)}
+.commitIci{display:grid;padding:2px 14px 8px 20px}
+.commitIci p{margin:2px 6px 6px;max-height:110px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
+.commitIci .dosya{border:0;background:none;text-align:left;padding:2px 6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.commitIci .yeni{color:var(--iyi)}
+.commitIci .degisti{color:var(--uyari)}
+.commitIci .silindi{color:var(--kotu)}
+.commitIci .tasindi{color:var(--vurgu)}
+.dahasi{margin:6px 14px 12px;padding:3px 10px;font-size:13px}

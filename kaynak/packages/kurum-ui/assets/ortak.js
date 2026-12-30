@@ -97,11 +97,12 @@ export const seciliModel = () => {
 
 // ---- soru pencereleri ----
 // Tarayıcının confirm/prompt kutuları VS Code sekmesinde açılmaz; ikisi de sayfanın kendi penceresiyle sorulur.
+const paragraf = (metin) => [metin].flat().map((x) => (typeof x === "string" ? el("p", {}, x) : x))
 const sor = (metin, girdi, tamam) => new Promise((coz) => {
   const kutu = el("dialog", { class: "soru" })
   let sonuc = null
   const form = el("form", { method: "dialog", onsubmit: () => { sonuc = girdi ? girdi.value : true } },
-    el("p", {}, metin), girdi ?? null,
+    ...paragraf(metin), girdi ?? null,
     el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { type: "button", onclick: () => kutu.close() }, "Vazgeç"), el("button", { class: "ana", type: "submit" }, tamam)))
   kutu.append(form)
   kutu.addEventListener("close", () => { kutu.remove(); coz(sonuc) })
@@ -111,6 +112,17 @@ const sor = (metin, girdi, tamam) => new Promise((coz) => {
   girdi?.select()
 })
 export const onay = async (metin, tamam = "Evet") => (await sor(metin, null, tamam)) === true
+/** Birden çok yanıtı olan soru: seçenekler [değer, ad] çiftleridir, sonuncusu ana düğmedir. Vazgeçilirse null döner. */
+export const secimSor = (metin, secenekler) => new Promise((coz) => {
+  const kutu = el("dialog", { class: "soru" })
+  let sonuc = null
+  kutu.append(el("div", { class: "soruIci" }, ...paragraf(metin), el("div", { class: "dugmeler" }, el("span", { class: "bosluk" }), el("button", { onclick: () => kutu.close() }, "Vazgeç"),
+    ...secenekler.map(([deger, ad], i) => el("button", { class: i === secenekler.length - 1 ? "ana" : "", onclick: () => { sonuc = deger; kutu.close() } }, ad)))))
+  kutu.addEventListener("close", () => { kutu.remove(); coz(sonuc) })
+  document.body.append(kutu)
+  kutu.showModal()
+  kutu.querySelector("button.ana").focus()
+})
 /** Vazgeçilirse null döner. */
 export const metinSor = (metin, deger = "") => sor(metin, el("input", { value: deger, "aria-label": metin }), "Tamam")
 

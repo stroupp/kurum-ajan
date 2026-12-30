@@ -1,6 +1,7 @@
 // IDE bölümü: dosya ağacı, sekmeli düzenleyici, arama, Git ve hızlı açma. Terminal ayrı dosyadadır.
 import { $, api, bildir, d, dene, el, konum, metinSor, onay } from "./ortak.js"
 import { sohbeteEkle } from "./girdi.js"
+import { dalCiz, dalKur } from "./dal.js"
 
 const q = (nesne) => new URLSearchParams(nesne).toString()
 const klasorAnahtari = () => d.klasor.toLowerCase()
@@ -69,7 +70,7 @@ async function yukle() {
     }
     // Yan yana görünümde her değişikliğin yanında ok çıkar; dar görünümde ok yoktur, menü ve kısayol iki görünümde de çalışır.
     farkDuzenleyici.getModifiedEditor().addAction({
-      id: "parcaGeri", label: "Buradaki değişikliği geri al", contextMenuGroupId: "1_sohbet", contextMenuOrder: 2,
+      id: "parcaGeri", label: "Buradaki değişikliği geri al", precondition: "!editorReadonly", contextMenuGroupId: "1_sohbet", contextMenuOrder: 2,
       keybindings: [monaco.KeyMod.chord(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR)],
       run: (e) => {
         const yer = e.getPosition()
@@ -187,6 +188,32 @@ export function acSanal(uri, baslik, yer) {
   duzenleyici.focus()
 }
 
+/** Geçmişteki bir commit'in bir dosyada yaptığı değişikliği salt okunur açar. */
+export const acCommitFarki = dene(async (no, onceki, kisa, f) => {
+  goster(true)
+  await yukle()
+  const anahtar = `commit:${no}:${f.dosya}`
+  let s = sekmeler.find((x) => x.anahtar === anahtar)
+  if (!s) {
+    const al = async (surum, yol) => (await api("GET", `/api/kurum/commitli?${q({ klasor: d.klasor, yol, no: surum })}`)).metin
+    const [eski, yeni] = await Promise.all([f.durum === "yeni" || !onceki ? "" : al(onceki, f.eski ?? f.dosya), f.durum === "silindi" ? "" : al(no, f.dosya)])
+    const model = monaco.editor.createModel(yeni, undefined, monaco.Uri.from({ scheme: "commit", path: `/${no}/${f.dosya}` }))
+    dosyalar.set(anahtar, { yol: anahtar, model, sanal: true, kodlama: "salt okunur", ozet: null, uyari: null })
+    s = { anahtar, yol: anahtar, baslik: `${ad(f.dosya)} (${kisa})`, ipucu: `${f.dosya}, ${kisa} commit'i`, fark: true, gorunum: null, eski: monaco.editor.createModel(eski, model.getLanguageId()) }
+    sekmeler.push(s)
+  }
+  etkinlestir(s)
+  farkDuzenleyici.focus()
+})
+
+/** Dal değişince yeni dalda olmayan dosyaların sekmeleri kapanır; kaydedilmemiş olan kalır. */
+export function kaybolanlariKapat() {
+  for (const s of [...sekmeler]) {
+    const f = dosyalar.get(s.yol)
+    if (f?.uyari === "silindi" && !kirli(f)) kapat(s, true)
+  }
+}
+
 export const acikMi = (yol) => sekmeler.some((s) => s.yol === yol)
 
 /** Dosyayı sekmede açar. yer: {satir, sutun} ya da {metin}: dosyada bulunup seçilecek metin. */
@@ -238,8 +265,11 @@ function etkinlestir(s) {
   $("#editor").hidden = !s || s.fark
   $("#fark").hidden = !s?.fark
   $("#bosEditor").hidden = !!s
-  if (s?.fark) farkDuzenleyici.setModel({ original: s.eski, modified: dosyalar.get(s.yol).model })
-  else {
+  if (s?.fark) {
+    const okunur = !!dosyalar.get(s.yol).sanal
+    farkDuzenleyici.updateOptions({ readOnly: okunur, renderMarginRevertIcon: !okunur })
+    farkDuzenleyici.setModel({ original: s.eski, modified: dosyalar.get(s.yol).model })
+  } else {
     farkDuzenleyici?.setModel(null)
     duzenleyici?.setModel(s ? dosyalar.get(s.yol).model : null)
     duzenleyici?.updateOptions({ readOnly: !!s && !!dosyalar.get(s.yol).sanal })
@@ -278,7 +308,7 @@ function sekmeCiz() {
   $("#sekmeler").replaceChildren(
     ...sekmeler.map((s) => {
       const f = dosyalar.get(s.yol)
-      return el("div", { class: "sekme", role: "tab", "aria-selected": String(s === etkin), title: s.yol, onauxclick: (e) => e.button === 1 && kapat(s) },
+      return el("div", { class: "sekme", role: "tab", "aria-selected": String(s === etkin), title: s.ipucu ?? s.yol, onauxclick: (e) => e.button === 1 && kapat(s) },
         el("button", { class: "ac", onclick: () => { etkinlestir(s); (s.fark ? farkDuzenleyici : duzenleyici).focus() } }, s.baslik ?? (s.fark ? `${ad(s.yol)} (fark)` : ad(s.yol))),
         el("button", { class: kirli(f) ? "kapat kirli" : "kapat", "aria-label": `${ad(s.yol)} sekmesini kapat`, onclick: () => kapat(s) }, kirli(f) ? "●" : "×"))
     }),
@@ -431,7 +461,8 @@ addEventListener("beforeunload", (e) => kirliler().length && e.preventDefault())
 // ---- dosya ağacı ----
 let acikKlasorler = new Set()
 const cocuklar = new Map()
-let git = { depo: false, dal: "", dosyalar: [] }
+const DEPOSUZ = { depo: false, dal: "", dosyalar: [] }
+let git = DEPOSUZ
 
 async function listele(yol) {
   const { data } = await api("GET", `/api/fs/list?${konum()}&path=${encodeURIComponent(yol || ".")}`)
@@ -558,7 +589,7 @@ export function yenile() {
   return (surer ??= (async () => {
     if (!d.klasor) return agacCiz()
     const [durum] = await Promise.all([
-      api("GET", `/api/kurum/git?${q({ klasor: d.klasor })}`).catch(() => ({ depo: false, dal: "", dosyalar: [] })),
+      api("GET", `/api/kurum/git?${q({ klasor: d.klasor })}`).catch((hata) => ({ ...DEPOSUZ, hata: hata.message })),
       ...["", ...acikKlasorler].map((yol) => listele(yol).catch(() => cocuklar.delete(yol))),
       ...[...dosyalar.values()].filter((f) => !f.sanal).map(diskDenetle),
     ])
@@ -566,6 +597,11 @@ export function yenile() {
     agacCiz()
     gitCiz()
   })().catch(() => {}).finally(() => (surer = undefined)))
+}
+/** Süren bir yenileme varsa onu bekleyip yeniden okur: az önce biten işlemin sonucu kesin görünür. */
+export const yenileTaze = async () => {
+  await surer
+  await yenile()
 }
 async function diskDenetle(f) {
   const v = await api("GET", `/api/kurum/oku?${q({ klasor: d.klasor, yol: f.yol })}`).catch((e) => (e.message.includes("artık yok") ? null : undefined))
@@ -617,14 +653,16 @@ const disarida = new Set()
 function gitCiz() {
   $("#gitSayi").textContent = git.dosyalar.length ? (git.dosyalar.length > 99 ? "99+" : String(git.dosyalar.length)) : ""
   const kutu = $("#gitListe")
-  $("#commitKutu").hidden = !git.depo || !git.dosyalar.length
-  if (!git.depo) return kutu.replaceChildren(el("p", { class: "aciklama" }, d.klasor ? "Bu klasör bir Git deposu değil." : "Önce bir proje klasörü seçin."))
+  dalCiz(git)
+  // Yarıda duran birleştirme tek tek commit edilmez; dal bölümündeki Bitir hepsini kaydeder.
+  $("#commitKutu").hidden = !git.depo || !git.dosyalar.length || Boolean(git.suren)
+  if (!git.depo) return kutu.replaceChildren(el("p", { class: "aciklama" }, !d.klasor ? "Önce bir proje klasörü seçin." : git.hata ?? "Bu klasör bir Git deposu değil."))
   kutu.replaceChildren(
-    el("p", { class: "aciklama" }, `Dal: ${git.dal || "—"} · ${git.dosyalar.length ? `${git.dosyalar.length} değişiklik` : "değişiklik yok"}`),
+    el("p", { class: "aciklama" }, git.dosyalar.length ? `${git.dosyalar.length} değişiklik` : "Commit edilmemiş değişiklik yok."),
     ...git.dosyalar.map((g) => el("div", { class: "gitoge" },
       el("input", { type: "checkbox", checked: !disarida.has(g.dosya), "aria-label": `${g.dosya} commit'e girsin`, onchange: (e) => (e.target.checked ? disarida.delete(g.dosya) : disarida.add(g.dosya)) }),
-      el("button", { class: "ad", title: g.dosya, onclick: () => (g.durum === "silindi" ? bildir("Dosya silinmiş; geri getirmek için ↶ düğmesine basın.") : ac(g.dosya, undefined, { fark: true })) }, ad(g.dosya), el("small", {}, ` ${ust(g.dosya)}`)),
-      el("button", { class: "simge", title: "Son commit'teki haline döndür", "aria-label": `${g.dosya} dosyasını geri döndür`, onclick: dene(async () => {
+      el("button", { class: "ad", title: g.dosya, onclick: () => (g.durum === "silindi" ? bildir("Dosya silinmiş; geri getirmek için ↶ düğmesine basın.") : ac(g.dosya, undefined, { fark: g.durum !== "catisma" })) }, ad(g.dosya), el("small", {}, ` ${ust(g.dosya)}`)),
+      g.durum === "catisma" ? null : el("button", { class: "simge", title: "Son commit'teki haline döndür", "aria-label": `${g.dosya} dosyasını geri döndür`, onclick: dene(async () => {
         if (!(await onay(`${g.dosya} son commit'teki haline dönsün mü? Şimdiki hali veri\\cop klasörüne yedeklenir.`))) return
         await api("POST", "/api/kurum/geridondur", { klasor: d.klasor, yol: g.dosya })
         await yenile()
@@ -714,6 +752,7 @@ export function kur() {
   }
   for (const g of ["#aRegex", "#aBuyuk", "#aKelime"]) $(g).onchange = araCalistir
   $("#commitDugme").onclick = commitEt
+  dalKur()
   addEventListener("focus", () => yenileSonra(150))
   addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return

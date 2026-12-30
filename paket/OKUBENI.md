@@ -80,6 +80,33 @@ sohbet bütün alanı kaplar.
 - Java dışındaki dillerde tanıma gitme metin aramasıyla çalışır. Hata ayıklayıcı (breakpoint) yoktur.
 - Terminal sizin terminalinizdir: komut yasakları ve ağ kilidi yalnızca ajanın komutlarına uygulanır.
 
+## Git ve dallar
+
+Git panelinin (Ctrl+Shift+G) üstünde bulunduğunuz dal yazar. Dal adına basınca bütün dallar açılır.
+
+| İşlem | Nasıl |
+| --- | --- |
+| Yeni dal | Dal penceresine adını yazıp **Yeni dal aç**'a basın. Başlangıç şu anki yeriniz ya da uzaktaki ana dal olabilir. |
+| Dal değiştirme | Listede dala basın. |
+| Birleştirme | Dalın yanındaki **Birleştir**, o dalı bulunduğunuz dala alır. |
+| Silme | **Sil** yalnızca bu bilgisayardaki dalı siler; hemen ardından **Geri getir** ile dönebilirsiniz. |
+| Çekme | **Çek**, uzak depodaki yeni commit'leri bulunduğunuz dala alır (`git pull`; rebase yapmaz). |
+| Gönderme | **Gönder** önce gidecek commit'leri gösterir, onaylarsanız gönderir (`git push`). |
+| Geçmiş | Panelin altındaki **Geçmiş** bölümünde commit'e basınca dosyaları, dosyaya basınca farkı görünür. |
+
+- **Commit edilmemiş değişiklik kaybolmaz.** Dal değiştirirken sorulur: yanınızda götürür ya da o dalda bırakırsınız. Bıraktığınızı o dala
+  dönünce panelden geri getirirsiniz.
+- **İşlem yarıda kalırsa** (başka programda açık dosya, erişilemeyen sunucu, hata veren kanca) dosyalarınız önceki haline döner. O sırada
+  değişen bir dosya olduğu gibi bırakılır, önceki hali `veri\cop` altına kopyalanır ve yeri yazılır. Program tam bu sırada kapanırsa
+  önceki haller bir hafta projedeki `.git\kurum-ajan` klasöründe durur; hangisinin hangi dosya olduğu oradaki `liste.json`'da yazar.
+- **Çakışma olursa** dosyalarda `<<<<<<<` işaretli yerleri düzeltip **Bitir**'e basın. **Ajana çözdür** işi sohbete yazar. **Vazgeç**
+  birleştirmeden önceki hale döner; bu sırada elle değiştirdiğiniz dosyaların kopyası `veri\cop` altına alınır.
+- **Ana dallar gönderilmez ve silinmez:** `main`, `master`, `develop`, `test`, `uat`, `prod`, `release/…` ve uzak deponun varsayılan dalı.
+  Varsayılan dal her göndermeden önce sunucuya sorulur. Zorla gönderme (force) yoktur.
+- Uzak depo iç ağda olmalıdır. Git girişiniz bilgisayarda kayıtlı değilse bir kez terminalde `git ls-remote` çalıştırıp giriş yapın.
+- Ajan ya da test otomasyonu aynı depoda çalışırken dal değiştirilmez.
+- **Ajan** komut izninizle dal açabilir, değiştirebilir ve birleştirebilir; `git push` komutu her izin düzeyinde engellenir.
+
 ## Java kod zekâsı
 
 Bir `.java` dosyası açılınca Eclipse Java dil sunucusu arka planda başlar; durumu düzenleyicinin sağ altında yazar, basınca
@@ -283,6 +310,9 @@ Ayarlar → İzinler:
 | Dosyaları düzenlesin, komutları sorsun | sormaz | sorar | sorar |
 | Kendi başına çalışsın | sormaz | sormaz | sorar |
 | Hiç sorma | sormaz | sormaz | sormaz |
+
+`git status`, `git log`, `git branch`, `ls` gibi yalnızca okuyan komutlar hiçbir düzeyde sorulmaz. Dal değiştiren, dosyaya yazan ya da proje
+dışına bakan biçimleri (`git branch -D`, `git log > dosya`, `ls C:\`) öteki komutlar gibi sorulur.
 
 **MCP araçları** bağlı sisteme yazabildiği için, **test veritabanı** da gerçek veri okuduğu için "Hiç sorma" dışındaki her düzeyde sorulur. **Bu tür için hep izin ver** yalnızca o aracı ya da veritabanını kapsar.
 

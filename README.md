@@ -34,7 +34,9 @@ Hiçbiri yönetici yetkisi istemez. Kurumunuzun yazılım onayı gerekiyorsa kur
 
 - **LLM'i siz eklersiniz.** OpenAI uyumlu ve araç çağırabilen bir sunucu yeterlidir. Hazır model listesi ve dış sağlayıcı yoktur.
 - **Ajan:** dosya okuma ve düzenleme, komut çalıştırma, planlama, alt ajanlar, kalıcı hafıza, komutlar, beceriler ve onay kuralları.
-- **IDE:** dosya ağacı, düzenleyici, arama, Git, terminal ve değişiklik görünümü.
+- **IDE:** dosya ağacı, düzenleyici, arama, terminal ve değişiklik görünümü.
+- **Git:** dal açma, değiştirme, birleştirme ve silme; çekme, gönderme, çakışma çözme ve geçmiş. Gönderme yalnızca sizin düğmenizle
+  yapılır, ana dallara kapalıdır; ajanın `git push` komutu engellenir.
 - **Java:** tamamlama, hata işaretleme, tanıma gitme, yeniden adlandırma. Ajan düzenlediği dosyanın derleme hatalarını hemen görür.
 - **Edge ve masaüstü kontrolü:** erişilebilirlik bilgisiyle çalışır; görsel okuyamayan modelle de kullanılır. Görsel kip, ekranı
   ikinci bir kurum içi modelle görür. Edge ve masaüstü her kullanımda onay ister.
@@ -133,6 +135,13 @@ node test\otomasyon-is.cjs kural <kit klasörü>
 node test\otomasyon-is.cjs gece <kit klasörü>
 node test\otomasyon-is.cjs toplu <kit klasörü>
 node test\gunluk.cjs
+node test\dal.cjs islem
+node test\dal.cjs saglam
+node test\dal.cjs geri
+node test\dal.cjs koruma
+node test\dal.cjs yaris
+node test\dal.cjs ajan
+node test\dal.cjs ekran
 node test\eklenti-kopru.cjs
 node test\ayar-izle.cjs
 bun run test\parca.ts
@@ -142,10 +151,15 @@ bun run test\taban.ts
 bun run test\veri.ts
 bun run test\zaman.ts
 bun run test\izin.ts
+bun run test\git-komut.ts
+bun run test\depo-adresi.ts
 ```
 
 `node -r .\gizli-baslat.cjs` ile başlatılan testler ekranda pencere açmaz. Aynı testler eklentinin sunucusuyla da çalışır; `test` klasöründe `node -r .\node-kip.cjs e2e.cjs` gibi başlatın. Kurulu npm paketi için
 `KURUM_NPM` değişkenine paketteki `kurum-ajan.mjs` yolunu verip `npm-kip.cjs` kullanın.
+
+`ariza-kip.cjs` de kurulu paketi çalıştırır ama hataları taklit eder: `dal.cjs ariza` geri dönüşün kendisini bozar;
+`KURUM_ARIZA=ag` ya da `disk` ile `dal.cjs geri`, `koruma` ve `yaris`, projeyi ağ sürücüsündeymiş ya da `.git` başka diskteymiş gibi dener.
 
 ## Lisans
 
